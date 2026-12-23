@@ -1,0 +1,1872 @@
+[
+  {
+    "id": "code01",
+    "title": "从首帧开始计时",
+    "q": "相机日志中的 stamps_ms 是按非递减顺序排列的整数毫秒时间戳列表。以第一帧为时间零点，返回每帧相对第一帧的时间列表，单位为秒。保留重复时间戳，空列表返回 []。例如 solve([12000, 12040, 12100]) 返回 [0, 0.04, 0.1]。浮点数绝对容差为 0.0001。",
+    "starter": "def solve(stamps_ms):\n    pass",
+    "solution": "def solve(stamps_ms):\n    if not stamps_ms:\n        return []\n    start = stamps_ms[0]\n    return [(t - start) / 1000 for t in stamps_ms]",
+    "tests": [
+      {
+        "args": [
+          [
+            12000,
+            12040,
+            12100
+          ]
+        ],
+        "expected": [
+          0,
+          0.04,
+          0.1
+        ]
+      },
+      {
+        "args": [
+          []
+        ],
+        "expected": []
+      },
+      {
+        "args": [
+          [
+            850
+          ]
+        ],
+        "expected": [
+          0
+        ]
+      },
+      {
+        "args": [
+          [
+            50,
+            50,
+            1050
+          ]
+        ],
+        "expected": [
+          0,
+          0,
+          1
+        ]
+      },
+      {
+        "args": [
+          [
+            1700000000000,
+            1700000000001,
+            1700000002500
+          ]
+        ],
+        "expected": [
+          0,
+          0.001,
+          2.5
+        ]
+      }
+    ],
+    "hint": "先处理没有首帧的情况，再用每个时间戳减去同一个起点。",
+    "why": "相对时间能直接用作轨迹图的横轴。先用整数做差，再把毫秒换成秒，可以避免先转换大时间戳带来的精度损失。",
+    "module": "python",
+    "lesson": 1,
+    "cue": "所有帧共用哪个零点？",
+    "step": "先判空，再保存 stamps_ms[0]；遍历时每个差都除以 1000，逐个放入列表。",
+    "check": "[500,500,750] 应返回 [0,0,0.25]。若首项写成绝对时间或擅自去重，长度与时间轴都会错。"
+  },
+  {
+    "id": "code02",
+    "title": "有效测距均值",
+    "q": "测距传感器对静止目标连续采样，readings 是读数列表，单位为米。只保留闭区间 [low, high] 内的读数，返回它们的算术平均值。已知 0 < low <= high。若没有有效读数，返回 -1。例如 solve([0, 1, 1.5, 2, 8], 1, 2) 返回 1.5。浮点数绝对容差为 0.0001。",
+    "starter": "def solve(readings, low, high):\n    pass",
+    "solution": "def solve(readings, low, high):\n    valid = [r for r in readings if low <= r <= high]\n    if not valid:\n        return -1\n    return sum(valid) / len(valid)",
+    "tests": [
+      {
+        "args": [
+          [
+            0,
+            1,
+            1.5,
+            2,
+            8
+          ],
+          1,
+          2
+        ],
+        "expected": 1.5
+      },
+      {
+        "args": [
+          [],
+          0.1,
+          5
+        ],
+        "expected": -1
+      },
+      {
+        "args": [
+          [
+            -1,
+            0,
+            6
+          ],
+          0.1,
+          5
+        ],
+        "expected": -1
+      },
+      {
+        "args": [
+          [
+            1,
+            2,
+            2,
+            3
+          ],
+          2,
+          2
+        ],
+        "expected": 2
+      },
+      {
+        "args": [
+          [
+            0.2,
+            0.2,
+            0.6,
+            1.2
+          ],
+          0.2,
+          1
+        ],
+        "expected": 0.3333333333
+      }
+    ],
+    "hint": "区间两端都算有效，求均值时分母也只统计有效读数。",
+    "why": "超出量程的读数会拉偏均值。用 -1 单独标记没有有效数据的情况，就不会把缺测误认为一次正常测量。",
+    "module": "python",
+    "lesson": 1,
+    "cue": "先确定哪些数有资格参加平均。",
+    "step": "利用 low <= r <= high 过滤。检查有效列表是否为空，再用它的 sum 和 len。",
+    "check": "取 low=high=2，输入 [0,2,4] 时分母是 1，均值为 2；没有有效值时才用约定的 −1。"
+  },
+  {
+    "id": "code03",
+    "title": "指向目标的单位向量",
+    "q": "机器人位置 start 和目标位置 goal 都是二维坐标 [x, y]，单位为米。返回从 start 指向 goal 的单位向量 [ux, uy]，即方向不变、长度为 1 的向量。两点重合时返回 [0, 0]。例如 solve([1, 2], [4, 6]) 返回 [0.6, 0.8]。浮点数绝对容差为 0.0001。",
+    "starter": "def solve(start, goal):\n    pass",
+    "solution": "def solve(start, goal):\n    import math\n    dx = goal[0] - start[0]\n    dy = goal[1] - start[1]\n    length = math.hypot(dx, dy)\n    if length == 0:\n        return [0, 0]\n    return [dx / length, dy / length]",
+    "tests": [
+      {
+        "args": [
+          [
+            1,
+            2
+          ],
+          [
+            4,
+            6
+          ]
+        ],
+        "expected": [
+          0.6,
+          0.8
+        ]
+      },
+      {
+        "args": [
+          [
+            2,
+            -3
+          ],
+          [
+            2,
+            -3
+          ]
+        ],
+        "expected": [
+          0,
+          0
+        ]
+      },
+      {
+        "args": [
+          [
+            5,
+            4
+          ],
+          [
+            1,
+            4
+          ]
+        ],
+        "expected": [
+          -1,
+          0
+        ]
+      },
+      {
+        "args": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            -0.5
+          ]
+        ],
+        "expected": [
+          0,
+          -1
+        ]
+      },
+      {
+        "args": [
+          [
+            2,
+            1
+          ],
+          [
+            1,
+            2
+          ]
+        ],
+        "expected": [
+          -0.7071067812,
+          0.7071067812
+        ]
+      }
+    ],
+    "hint": "用目标坐标减当前位置，再用 math.hypot(dx, dy) 求位移长度。",
+    "why": "除以向量长度可以把方向和距离分开。两点重合时没有唯一方向，单独返回零向量也避免了除以零。",
+    "module": "math",
+    "lesson": 0,
+    "cue": "先找箭头方向，再调整长度。",
+    "step": "用 goal−start 算两个分量，求长度 d；先单独处理 d=0，再用同一 d 除两个分量。",
+    "check": "从 (3,4) 指向原点得到 (−0.6,−0.8)，平方和为 1。重合点返回的是约定哨兵，不是真正的单位向量。"
+  },
+  {
+    "id": "code04",
+    "title": "轨迹总里程",
+    "q": "points 按采样顺序记录机器人经过的二维位置，每项为 [x, y]，单位为米。假设相邻采样点之间沿直线运动，返回整条轨迹的总长度，单位为米。不额外连接终点和起点。少于两个点时返回 0。例如 solve([[0, 0], [3, 4], [3, 0]]) 返回 9。浮点数绝对容差为 0.0001。",
+    "starter": "def solve(points):\n    pass",
+    "solution": "def solve(points):\n    import math\n    total = 0.0\n    for i in range(1, len(points)):\n        x0, y0 = points[i - 1]\n        x1, y1 = points[i]\n        total += math.hypot(x1 - x0, y1 - y0)\n    return total",
+    "tests": [
+      {
+        "args": [
+          [
+            [
+              0,
+              0
+            ],
+            [
+              3,
+              4
+            ],
+            [
+              3,
+              0
+            ]
+          ]
+        ],
+        "expected": 9
+      },
+      {
+        "args": [
+          []
+        ],
+        "expected": 0
+      },
+      {
+        "args": [
+          [
+            [
+              2,
+              3
+            ]
+          ]
+        ],
+        "expected": 0
+      },
+      {
+        "args": [
+          [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              0
+            ],
+            [
+              1,
+              0
+            ],
+            [
+              0,
+              0
+            ]
+          ]
+        ],
+        "expected": 2
+      },
+      {
+        "args": [
+          [
+            [
+              -1,
+              -1
+            ],
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              -1
+            ]
+          ]
+        ],
+        "expected": 2.8284271247
+      }
+    ],
+    "hint": "从索引 1 开始遍历，每次计算当前点与前一个点之间的距离。",
+    "why": "里程是所有路段长度之和。机器人绕一圈回到起点时，首尾位移为零，但实际里程仍然可以大于零。",
+    "module": "math",
+    "lesson": 0,
+    "cue": "折返是否应该抵消已走过的路？",
+    "step": "用相邻下标 i−1 和 i 求 dx、dy，将 hypot(dx,dy) 累加到从 0 开始的总量。",
+    "check": "从 (0,0) 到 (1,0) 再回原点，长度是 1+1=2 m。一个点没有区间，循环不执行，结果自然是 0。"
+  },
+  {
+    "id": "code05",
+    "title": "逐段估算速率",
+    "q": "samples 是按时间严格递增排列的采样列表，每项为 [t, x, y]，时间 t 的单位为秒，坐标单位为米。假设每段采样间隔内机器人沿直线单向运动，允许静止，但不发生折返。用相邻两点的直线距离除以这段的实际时间差，按顺序返回各段的平均速率列表，单位为米每秒。少于两次采样时返回 []。例如 solve([[1, 0, 0], [3, 3, 4], [3.5, 3, 5]]) 返回 [2.5, 2]。浮点数绝对容差为 0.0001。",
+    "starter": "def solve(samples):\n    pass",
+    "solution": "def solve(samples):\n    import math\n    speeds = []\n    for i in range(1, len(samples)):\n        t0, x0, y0 = samples[i - 1]\n        t1, x1, y1 = samples[i]\n        distance = math.hypot(x1 - x0, y1 - y0)\n        speeds.append(distance / (t1 - t0))\n    return speeds",
+    "tests": [
+      {
+        "args": [
+          [
+            [
+              1,
+              0,
+              0
+            ],
+            [
+              3,
+              3,
+              4
+            ],
+            [
+              3.5,
+              3,
+              5
+            ]
+          ]
+        ],
+        "expected": [
+          2.5,
+          2
+        ]
+      },
+      {
+        "args": [
+          []
+        ],
+        "expected": []
+      },
+      {
+        "args": [
+          [
+            [
+              5,
+              2,
+              1
+            ]
+          ]
+        ],
+        "expected": []
+      },
+      {
+        "args": [
+          [
+            [
+              0,
+              1,
+              1
+            ],
+            [
+              1,
+              1,
+              1
+            ],
+            [
+              4,
+              -2,
+              1
+            ]
+          ]
+        ],
+        "expected": [
+          0,
+          1
+        ]
+      },
+      {
+        "args": [
+          [
+            [
+              0,
+              0,
+              0
+            ],
+            [
+              0.25,
+              -1,
+              -1
+            ]
+          ]
+        ],
+        "expected": [
+          5.6568542495
+        ]
+      }
+    ],
+    "hint": "每段都有自己的时间差。速率只表示快慢，不带方向符号。",
+    "why": "传感器不一定等间隔采样。即使两段路程相同，耗时不同也会得到不同的速率。",
+    "module": "math",
+    "lesson": 1,
+    "cue": "分清一帧对应一个值还是一个区间对应一个值。",
+    "step": "拆出相邻的两组 t,x,y，用 hypot 求距离，再除以 t1−t0；每段追加一次。",
+    "check": "相同的 2 m 位移若分别耗时 1 s 和 4 s，速率是 2 和 0.5 m/s。若途中折返，仅靠端点无法恢复实际路程。"
+  },
+  {
+    "id": "code06",
+    "title": "滑动均值滤波",
+    "q": "values 是按时间顺序记录的传感器读数列表，window 是正整数。对每个位置，取包含当前值在内的最近 window 个读数求算术平均值；开头数量不足时使用已有的全部读数。返回与输入等长的均值列表，空输入返回 []。例如 solve([2, 4, 9, 5], 3) 返回 [2, 3, 5, 6]。浮点数绝对容差为 0.0001。",
+    "starter": "def solve(values, window):\n    pass",
+    "solution": "def solve(values, window):\n    result = []\n    total = 0.0\n    for i, value in enumerate(values):\n        total += value\n        if i >= window:\n            total -= values[i - window]\n        count = min(i + 1, window)\n        result.append(total / count)\n    return result",
+    "tests": [
+      {
+        "args": [
+          [
+            2,
+            4,
+            9,
+            5
+          ],
+          3
+        ],
+        "expected": [
+          2,
+          3,
+          5,
+          6
+        ]
+      },
+      {
+        "args": [
+          [],
+          3
+        ],
+        "expected": []
+      },
+      {
+        "args": [
+          [
+            -2,
+            3,
+            0
+          ],
+          1
+        ],
+        "expected": [
+          -2,
+          3,
+          0
+        ]
+      },
+      {
+        "args": [
+          [
+            1,
+            2,
+            5
+          ],
+          8
+        ],
+        "expected": [
+          1,
+          1.5,
+          2.6666666667
+        ]
+      },
+      {
+        "args": [
+          [
+            -1,
+            1,
+            5,
+            -3,
+            0
+          ],
+          2
+        ],
+        "expected": [
+          -1,
+          0,
+          3,
+          1,
+          -1.5
+        ]
+      }
+    ],
+    "hint": "维护窗口内的总和。每加入一个新值，就检查是否有旧值需要移出。",
+    "why": "滑动均值可以平滑短时波动，而且只依赖当前和过去的读数。更新窗口总和能避免对重叠部分反复求和。",
+    "module": "imu",
+    "lesson": 2,
+    "cue": "窗口两端如何随当前时刻移动？",
+    "step": "第 i 步加 values[i]；若 i≥window，减 values[i−window]。分母取 i+1 与窗宽的较小值。",
+    "check": "窗宽为 3 时，第四步移除 2，留下 4、9、5，均值是 6。开头只用已有的数，不能拿 0 补足分母。"
+  },
+  {
+    "id": "code07",
+    "title": "最短转向角",
+    "q": "current 和 target 分别是机器人当前航向和目标航向，单位为度，可为负数或超过一圈。返回由当前航向转到目标航向的最短有符号角度，逆时针为正，顺时针为负。结果必须在 [-180, 180) 内，恰好相差半圈时返回 -180。例如 solve(350, 10) 返回 20。浮点数绝对容差为 0.0001。",
+    "starter": "def solve(current, target):\n    pass",
+    "solution": "def solve(current, target):\n    delta = target - current\n    return (delta + 180) % 360 - 180",
+    "tests": [
+      {
+        "args": [
+          350,
+          10
+        ],
+        "expected": 20
+      },
+      {
+        "args": [
+          10,
+          350
+        ],
+        "expected": -20
+      },
+      {
+        "args": [
+          0,
+          180
+        ],
+        "expected": -180
+      },
+      {
+        "args": [
+          -90,
+          630
+        ],
+        "expected": 0
+      },
+      {
+        "args": [
+          725.5,
+          -10
+        ],
+        "expected": -15.5
+      }
+    ],
+    "hint": "把一圈看作宽度为 360 的区间，先把目标区间的左端移动到零，再利用 Python 的正除数取余。",
+    "why": "航向每隔 360 度就会重复。跨过零度时，直接相减可能把一次小幅转向误判为接近一整圈的旋转。",
+    "module": "geometry",
+    "lesson": 1,
+    "cue": "同一朝向可用相差整圈的角度表示。",
+    "step": "令 d=target−current。让 d+180 对 360 取余落在 [0,360)，最后减去平移量。",
+    "check": "从 0 到 180 和从 0 到 −180 都应返回 −180。区间是左闭右开，不能让两个边界都出现。"
+  },
+  {
+    "id": "code08",
+    "title": "平面向量旋转",
+    "q": "在 x 轴向右、y 轴向上的平面中，将向量 vector = [x, y] 绕原点旋转 angle_deg 度，正角表示逆时针，负角表示顺时针。返回旋转后的分量 [x_new, y_new]。例如 solve([2, 1], 90) 返回 [-1, 2]。浮点数绝对容差为 0.0001。",
+    "starter": "def solve(vector, angle_deg):\n    pass",
+    "solution": "def solve(vector, angle_deg):\n    import math\n    x, y = vector\n    angle = math.radians(angle_deg)\n    c, s = math.cos(angle), math.sin(angle)\n    return [x * c - y * s, x * s + y * c]",
+    "tests": [
+      {
+        "args": [
+          [
+            2,
+            1
+          ],
+          90
+        ],
+        "expected": [
+          -1,
+          2
+        ]
+      },
+      {
+        "args": [
+          [
+            -3,
+            4
+          ],
+          0
+        ],
+        "expected": [
+          -3,
+          4
+        ]
+      },
+      {
+        "args": [
+          [
+            0,
+            0
+          ],
+          37
+        ],
+        "expected": [
+          0,
+          0
+        ]
+      },
+      {
+        "args": [
+          [
+            1,
+            0
+          ],
+          -45
+        ],
+        "expected": [
+          0.7071067812,
+          -0.7071067812
+        ]
+      },
+      {
+        "args": [
+          [
+            1,
+            1
+          ],
+          405
+        ],
+        "expected": [
+          0,
+          1.4142135624
+        ]
+      }
+    ],
+    "hint": "用 math.radians 把度换成弧度。旋转后，原来的两个单位轴分别指向 [cos θ, sin θ] 和 [-sin θ, cos θ]。",
+    "why": "把两个旋转后的单位轴分别乘以原向量的 x、y 分量再相加，就能得到新向量。旋转改变方向，但保留长度。",
+    "module": "geometry",
+    "lesson": 0,
+    "cue": "先考虑两根单位轴分别如何转动。",
+    "step": "令 c、s 为弧度角的余弦和正弦。将 x(c,s) 与 y(−s,c) 按分量相加。",
+    "check": "把 (0,1) 逆时针转 90° 应得到 (−1,0)。若变成 (1,0)，很可能交换了旋转方向。浮点残差不必强制取整。"
+  },
+  {
+    "id": "code09",
+    "title": "观测点转到地图坐标",
+    "q": "pose = [rx, ry, yaw_deg] 表示机器人在地图中的位置和航向。位置单位为米，航向从地图 x 轴正向起算，逆时针为正，单位为度。point = [forward, left] 是相对机器人中心的观测点坐标，两个分量分别表示向前和向左的距离，单位为米，可为负。航向为 0 时，前方对应地图 +x，左方对应地图 +y。返回观测点在地图中的坐标 [x, y]。例如 solve([10, 5, 90], [2, 1]) 返回 [9, 7]。浮点数绝对容差为 0.0001。",
+    "starter": "def solve(pose, point):\n    pass",
+    "solution": "def solve(pose, point):\n    import math\n    rx, ry, yaw_deg = pose\n    forward, left = point\n    yaw = math.radians(yaw_deg)\n    c, s = math.cos(yaw), math.sin(yaw)\n    dx = forward * c - left * s\n    dy = forward * s + left * c\n    return [rx + dx, ry + dy]",
+    "tests": [
+      {
+        "args": [
+          [
+            10,
+            5,
+            90
+          ],
+          [
+            2,
+            1
+          ]
+        ],
+        "expected": [
+          9,
+          7
+        ]
+      },
+      {
+        "args": [
+          [
+            -1,
+            3,
+            0
+          ],
+          [
+            4,
+            -2
+          ]
+        ],
+        "expected": [
+          3,
+          1
+        ]
+      },
+      {
+        "args": [
+          [
+            2,
+            -4,
+            123
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "expected": [
+          2,
+          -4
+        ]
+      },
+      {
+        "args": [
+          [
+            0,
+            0,
+            -90
+          ],
+          [
+            3,
+            2
+          ]
+        ],
+        "expected": [
+          2,
+          -3
+        ]
+      },
+      {
+        "args": [
+          [
+            1,
+            2,
+            30
+          ],
+          [
+            2,
+            0
+          ]
+        ],
+        "expected": [
+          2.7320508076,
+          3
+        ]
+      }
+    ],
+    "hint": "先按航向旋转相对位置，再加上机器人中心的地图坐标。",
+    "why": "旋转让观测向量与地图坐标轴对齐，平移则补上两个坐标系原点的偏移。若先平移再旋转，机器人的地图位置也会被错误地旋转。",
+    "module": "geometry",
+    "lesson": 2,
+    "cue": "机器人中心和地图原点是同一点吗？",
+    "step": "将 forward 投到 (cosθ,sinθ)，将 left 投到 (−sinθ,cosθ)，最后叠加 (rx,ry)。",
+    "check": "航向 90° 时向前 2 m 变成地图 +y 方向，向左 1 m 变成 −x 方向。局部原点应始终映到 (rx,ry)。"
+  },
+  {
+    "id": "code10",
+    "title": "平面机械臂正运动学",
+    "q": "平面串联机械臂的基座位于原点，所有关节角为 0 时各连杆都指向 +x。等长列表 lengths 和 angles_deg 按从基座到末端的顺序给出各连杆的非负长度（米）和各关节的相对转角（度，逆时针为正）。第一关节相对 +x 转动，之后每个关节相对前一根连杆转动。返回末端坐标 [x, y]，没有连杆时返回 [0, 0]。例如 solve([2, 1], [90, -90]) 返回 [1, 2]。浮点数绝对容差为 0.0001。",
+    "starter": "def solve(lengths, angles_deg):\n    pass",
+    "solution": "def solve(lengths, angles_deg):\n    import math\n    x, y = 0.0, 0.0\n    heading = 0.0\n    for length, angle in zip(lengths, angles_deg):\n        heading += math.radians(angle)\n        x += length * math.cos(heading)\n        y += length * math.sin(heading)\n    return [x, y]",
+    "tests": [
+      {
+        "args": [
+          [
+            2,
+            1
+          ],
+          [
+            90,
+            -90
+          ]
+        ],
+        "expected": [
+          1,
+          2
+        ]
+      },
+      {
+        "args": [
+          [],
+          []
+        ],
+        "expected": [
+          0,
+          0
+        ]
+      },
+      {
+        "args": [
+          [
+            1,
+            1
+          ],
+          [
+            0,
+            180
+          ]
+        ],
+        "expected": [
+          0,
+          0
+        ]
+      },
+      {
+        "args": [
+          [
+            1,
+            0,
+            2
+          ],
+          [
+            0,
+            90,
+            0
+          ]
+        ],
+        "expected": [
+          1,
+          2
+        ]
+      },
+      {
+        "args": [
+          [
+            2,
+            2,
+            1
+          ],
+          [
+            30,
+            60,
+            -90
+          ]
+        ],
+        "expected": [
+          2.7320508076,
+          3
+        ]
+      }
+    ],
+    "hint": "用一个变量记录当前连杆相对基座的朝向，另两个变量记录已经走到的坐标。",
+    "why": "前面的关节转动会带动后面的所有连杆。正运动学就是根据已知关节角和连杆长度，逐段计算末端位置。",
+    "module": "robot",
+    "lesson": 0,
+    "cue": "关节角与连杆在世界中的朝向是否相同？",
+    "step": "从 x=y=heading=0 开始，按 zip 取长度和角度。先更新累计弧度，再累加长度乘 cos 和 sin 的投影。",
+    "check": "若角为 [90,−90]，第二杆的绝对角是 0°。若输入改成各段的绝对角，就不应再累加。"
+  },
+  {
+    "id": "code11",
+    "title": "按时间插值轨迹",
+    "q": "相机在时间 t 拍照，需要从定位日志中估算当时的位置。非空列表 samples 的每项为 [时间, x, y]，时间以秒为单位且严格递增，坐标单位为米。若 t 位于两次采样之间，假设机器人在该段做匀速直线运动，按时间比例线性插值；若恰好命中采样，则返回该点。早于首帧或晚于末帧时返回最近的端点。输出 [x, y]。例如 solve([[0, 0, 0], [2, 2, 4], [6, 10, 0]], 3) 返回 [4, 3]。浮点数绝对容差为 0.0001。",
+    "starter": "def solve(samples, t):\n    pass",
+    "solution": "def solve(samples, t):\n    if t <= samples[0][0]:\n        return samples[0][1:]\n    for i in range(1, len(samples)):\n        t1, x1, y1 = samples[i]\n        if t <= t1:\n            t0, x0, y0 = samples[i - 1]\n            ratio = (t - t0) / (t1 - t0)\n            return [x0 + ratio * (x1 - x0), y0 + ratio * (y1 - y0)]\n    return samples[-1][1:]",
+    "tests": [
+      {
+        "args": [
+          [
+            [
+              0,
+              0,
+              0
+            ],
+            [
+              2,
+              2,
+              4
+            ],
+            [
+              6,
+              10,
+              0
+            ]
+          ],
+          3
+        ],
+        "expected": [
+          4,
+          3
+        ]
+      },
+      {
+        "args": [
+          [
+            [
+              5,
+              -2,
+              8
+            ]
+          ],
+          7
+        ],
+        "expected": [
+          -2,
+          8
+        ]
+      },
+      {
+        "args": [
+          [
+            [
+              1,
+              4,
+              3
+            ],
+            [
+              2,
+              7,
+              6
+            ]
+          ],
+          0
+        ],
+        "expected": [
+          4,
+          3
+        ]
+      },
+      {
+        "args": [
+          [
+            [
+              1,
+              4,
+              3
+            ],
+            [
+              2,
+              7,
+              6
+            ]
+          ],
+          9
+        ],
+        "expected": [
+          7,
+          6
+        ]
+      },
+      {
+        "args": [
+          [
+            [
+              0,
+              0,
+              0
+            ],
+            [
+              2,
+              1,
+              -3
+            ],
+            [
+              5,
+              4,
+              6
+            ]
+          ],
+          2
+        ],
+        "expected": [
+          1,
+          -3
+        ]
+      }
+    ],
+    "hint": "把问题分成两部分：定位包住查询时刻的那一段，再用同一个时间比例更新两个坐标。",
+    "why": "相机和定位传感器常以不同频率采样。插值能估算同一时刻的位置，使用真实时间差还可以适应不均匀的采样间隔。",
+    "module": "imu",
+    "lesson": 1,
+    "cue": "先判断查询点在区间内、端点上还是区间外。",
+    "step": "先处理首帧及以前，再向后找 t≤t1 的第一段；按比例 r=(t−t0)/(t1−t0) 对两轴分别算 起值+r×差值。",
+    "check": "示例 t=3 在 [2,6] 内走了 1/4，得到 (2+8/4,4−4/4)=(4,3)。端点延用是题设约定，不是越界时的实测位置。"
+  },
+  {
+    "id": "code12",
+    "title": "定位质量统计",
+    "q": "reference 和 estimated 是已按时间对齐、长度相同的参考轨迹与估计轨迹，每项为二维坐标 [x, y]，单位为米。每帧误差是对应两点的欧氏距离。给定非负阈值 threshold（米），返回 [均方根误差, 最大误差, 达标率]。均方根误差是各帧误差平方的平均值再开平方，达标率是误差不超过阈值的帧数除以总帧数，取值为 0 到 1。两条轨迹都为空时约定返回 [0, 0, 0]。例如 solve([[0, 0], [1, 1]], [[0, 0], [4, 5]], 1) 返回约 [3.535534, 5, 0.5]。浮点数绝对容差为 0.0001。",
+    "starter": "def solve(reference, estimated, threshold):\n    pass",
+    "solution": "def solve(reference, estimated, threshold):\n    import math\n    n = len(reference)\n    if n == 0:\n        return [0, 0, 0]\n    squared_sum = 0.0\n    max_error = 0.0\n    passed = 0\n    for (x, y), (ex, ey) in zip(reference, estimated):\n        error = math.hypot(ex - x, ey - y)\n        squared_sum += error ** 2\n        max_error = max(max_error, error)\n        if error <= threshold:\n            passed += 1\n    return [math.sqrt(squared_sum / n), max_error, passed / n]",
+    "tests": [
+      {
+        "args": [
+          [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              1
+            ]
+          ],
+          [
+            [
+              0,
+              0
+            ],
+            [
+              4,
+              5
+            ]
+          ],
+          1
+        ],
+        "expected": [
+          3.5355339059,
+          5,
+          0.5
+        ]
+      },
+      {
+        "args": [
+          [],
+          [],
+          0
+        ],
+        "expected": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "args": [
+          [
+            [
+              2,
+              -1
+            ]
+          ],
+          [
+            [
+              2,
+              -1
+            ]
+          ],
+          0
+        ],
+        "expected": [
+          0,
+          0,
+          1
+        ]
+      },
+      {
+        "args": [
+          [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              0
+            ]
+          ],
+          [
+            [
+              3,
+              4
+            ],
+            [
+              1,
+              2
+            ],
+            [
+              2,
+              -6
+            ]
+          ],
+          5
+        ],
+        "expected": [
+          4.6547466813,
+          6,
+          0.6666666667
+        ]
+      },
+      {
+        "args": [
+          [
+            [
+              1,
+              1
+            ],
+            [
+              -1,
+              -1
+            ]
+          ],
+          [
+            [
+              2,
+              2
+            ],
+            [
+              0,
+              0
+            ]
+          ],
+          1
+        ],
+        "expected": [
+          1.4142135624,
+          1.4142135624,
+          0
+        ]
+      }
+    ],
+    "hint": "每对点先得到一个非负距离；为总量、极端值和达标事件分别保留一个统计量。",
+    "why": "均方根误差对较大的偏差更敏感，最大误差反映最差一帧，达标率则说明有多少帧满足精度要求。三项一起看，可以区分偶尔出现的大偏差和持续的小偏差。",
+    "module": "experiment",
+    "lesson": 0,
+    "cue": "这三个指标分别强调典型偏差、大偏差还是合格次数？",
+    "step": "空输入提前返回。每对点计算 d，更新平方和、最大值、d≤阈值的计数；只对平均平方开根。",
+    "check": "两帧距离 0 和 5 m 时，RMSE 为 √12.5 m。若阈值也为 5 m，等于阈值的帧也达标，比例应为 1。"
+  },
+  {
+    "id": "code13",
+    "title": "沿时间轴计算差分速度",
+    "q": "positions 是形状为 (T, D) 的轨迹嵌套列表，每行是一个时刻的位置，单位为米；times 是形状为 (T,) 的时间列表，单位为秒，严格递增，但不保证等间隔。D >= 1，所有数值有限，输入长度与形状匹配，无需检查非法输入。沿时间轴计算相邻两帧之间的平均速度向量：v[i, j] = (positions[i+1, j] - positions[i, j]) / (times[i+1] - times[i])。返回形状为 (T-1, D) 的嵌套列表，单位为米每秒，分量保留正负方向；不是向量的速率，也不是中心差分。T 为 0 或 1 时返回 []，T=0 时两个输入都是 []。例如 solve([[1], [-1]], [0, 0.125]) 返回 [[-16]]。建议用 NumPy 沿 axis=0 差分并广播时间差，不限制具体实现。返回 JSON 兼容列表，NumPy 数组请用 .tolist() 转换。浮点数绝对容差为 0.0001。",
+    "starter": "import numpy as np\n\ndef solve(positions, times):\n    pass",
+    "solution": "import numpy as np\n\ndef solve(positions, times):\n    if len(times) < 2:\n        return []\n    p = np.asarray(positions, dtype=float)\n    t = np.asarray(times, dtype=float)\n    displacement = np.diff(p, axis=0)\n    dt = np.diff(t)[:, None]\n    return (displacement / dt).tolist()",
+    "tests": [
+      {
+        "args": [
+          [
+            [
+              0,
+              0,
+              0
+            ],
+            [
+              1,
+              -2,
+              0.5
+            ],
+            [
+              1,
+              4,
+              -1
+            ]
+          ],
+          [
+            10,
+            10.5,
+            12.5
+          ]
+        ],
+        "expected": [
+          [
+            2,
+            -4,
+            1
+          ],
+          [
+            0,
+            3,
+            -0.75
+          ]
+        ]
+      },
+      {
+        "args": [
+          [],
+          []
+        ],
+        "expected": []
+      },
+      {
+        "args": [
+          [
+            [
+              2,
+              -3
+            ]
+          ],
+          [
+            8
+          ]
+        ],
+        "expected": []
+      },
+      {
+        "args": [
+          [
+            [
+              1,
+              1
+            ],
+            [
+              1,
+              1
+            ],
+            [
+              -1,
+              2
+            ],
+            [
+              -0.5,
+              0
+            ]
+          ],
+          [
+            -1,
+            0,
+            0.25,
+            2.25
+          ]
+        ],
+        "expected": [
+          [
+            0,
+            0
+          ],
+          [
+            -8,
+            4
+          ],
+          [
+            0.25,
+            -1
+          ]
+        ]
+      },
+      {
+        "args": [
+          [
+            [
+              1
+            ],
+            [
+              -1
+            ]
+          ],
+          [
+            0,
+            0.125
+          ]
+        ],
+        "expected": [
+          [
+            -16
+          ]
+        ]
+      }
+    ],
+    "hint": "对位置和时间分别做相邻差分。广播从右侧对齐，让每段时长占一行，而不是一列。",
+    "why": "数组的第 0 轴是时间，沿最后一轴做差会错误地相减不同坐标分量。非等间隔采样必须逐段使用真实时间差，不能统一除以一个固定步长。速度分量表示方向，取绝对值或求向量长度都会丢失这部分信息。",
+    "module": "python",
+    "lesson": 1,
+    "cue": "一段时间差要对应哪几个位置分量？",
+    "step": "先对齐时间轴。用 dt[:, None] 增加长度为 1 的列轴，再对位移矩阵做逐元素除法并转回列表。",
+    "check": "两段时长 [1,2]、位移都为 [2,4] 时，结果应为 [[2,4],[1,2]]。直接除一维数组会按列除，形状正确却数值错误。"
+  },
+  {
+    "id": "code14",
+    "title": "行向量点集的坐标变换",
+    "q": "points_B 是形状为 (N, 3) 的嵌套列表，每行是一个点在坐标系 B 中的 [x, y, z]，单位为米。R_AB 是形状为 (3, 3) 的有效旋转矩阵，无量纲，将 B 中的列向量旋转到 A 中；t_AB 是形状为 (3,) 的平移向量，表示 B 原点在 A 中的位置，单位为米。输入数值有限、形状合法，无需验证旋转矩阵。按输入点的顺序返回形状为 (N, 3) 的 A 系坐标嵌套列表，单位为米。将输入转为数组 p_B 后，行向量点集的公式为 p_A = (R_AB @ p_B.T).T + t_AB，等价于 p_B @ R_AB.T + t_AB；先旋转再平移，不能把 R_AB 当成 R_BA。N=0 时 points_B=[]，返回 []；N=1 时也保留外层列表。建议用 NumPy 的矩阵乘法与广播，不限制具体实现。返回 JSON 兼容列表，NumPy 数组请用 .tolist() 转换。浮点数绝对容差为 0.0001。",
+    "starter": "import numpy as np\n\ndef solve(points_B, R_AB, t_AB):\n    pass",
+    "solution": "import numpy as np\n\ndef solve(points_B, R_AB, t_AB):\n    if len(points_B) == 0:\n        return []\n    p_B = np.asarray(points_B, dtype=float)\n    rotation = np.asarray(R_AB, dtype=float)\n    translation = np.asarray(t_AB, dtype=float)\n    p_A = (rotation @ p_B.T).T + translation\n    return p_A.tolist()",
+    "tests": [
+      {
+        "args": [
+          [
+            [
+              1,
+              2,
+              3
+            ],
+            [
+              -2,
+              0,
+              1
+            ]
+          ],
+          [
+            [
+              0,
+              -1,
+              0
+            ],
+            [
+              1,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              1
+            ]
+          ],
+          [
+            10,
+            -2,
+            0.5
+          ]
+        ],
+        "expected": [
+          [
+            8,
+            -1,
+            3.5
+          ],
+          [
+            10,
+            -4,
+            1.5
+          ]
+        ]
+      },
+      {
+        "args": [
+          [],
+          [
+            [
+              0,
+              -1,
+              0
+            ],
+            [
+              1,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              1
+            ]
+          ],
+          [
+            1,
+            2,
+            3
+          ]
+        ],
+        "expected": []
+      },
+      {
+        "args": [
+          [
+            [
+              0,
+              0,
+              0
+            ]
+          ],
+          [
+            [
+              1,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              -1
+            ],
+            [
+              0,
+              1,
+              0
+            ]
+          ],
+          [
+            2,
+            -3,
+            4
+          ]
+        ],
+        "expected": [
+          [
+            2,
+            -3,
+            4
+          ]
+        ]
+      },
+      {
+        "args": [
+          [
+            [
+              -1,
+              2,
+              -3
+            ],
+            [
+              0,
+              0,
+              0
+            ],
+            [
+              -1,
+              2,
+              -3
+            ],
+            [
+              0.5,
+              -0.5,
+              2
+            ]
+          ],
+          [
+            [
+              1,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0
+            ],
+            [
+              0,
+              0,
+              1
+            ]
+          ],
+          [
+            0.5,
+            -1,
+            2
+          ]
+        ],
+        "expected": [
+          [
+            -0.5,
+            1,
+            -1
+          ],
+          [
+            0.5,
+            -1,
+            2
+          ],
+          [
+            -0.5,
+            1,
+            -1
+          ],
+          [
+            1,
+            -1.5,
+            4
+          ]
+        ]
+      },
+      {
+        "args": [
+          [
+            [
+              1,
+              -2,
+              3
+            ],
+            [
+              -4,
+              5,
+              -6
+            ],
+            [
+              0.5,
+              0,
+              -1
+            ]
+          ],
+          [
+            [
+              0,
+              0,
+              1
+            ],
+            [
+              1,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0
+            ]
+          ],
+          [
+            -1,
+            0.5,
+            2
+          ]
+        ],
+        "expected": [
+          [
+            2,
+            1.5,
+            0
+          ],
+          [
+            -7,
+            -3.5,
+            7
+          ],
+          [
+            -2,
+            1,
+            2
+          ]
+        ]
+      }
+    ],
+    "hint": "先从单个列向量的旋转公式出发，再把每行的平移安排到旋转之后。",
+    "why": "单个点的列向量公式是 p_A = R_AB @ p_B + t_AB。批量数据常把点存为行，因此必须调整转置的位置。直接右乘 R_AB 会用错旋转方向，先平移再旋转则会把原点偏移也旋转；两者都可能造成看似合理但错误的地图坐标。",
+    "module": "geometry",
+    "lesson": 2,
+    "cue": "点按行存储，数学公式却对列向量作用。",
+    "step": "用浮点数组和 @，先把点集变成 (3,N) 旋转，再转回并广播 t；空输入提前返回，单点不能去掉外层。",
+    "check": "测试两个点：原点应变成 t；单位 x 点减去 t 后应为 R 的第一列。两者分别查平移和旋转方向。"
+  },
+  {
+    "id": "code15",
+    "title": "只用训练集统计量标准化",
+    "q": "train 是形状为 (N, D) 的训练特征嵌套列表，test 是形状为 (M, D) 的测试特征嵌套列表，每行是一条样本、每列是一个传感器特征。N >= 1、D >= 1、M >= 0，数值有限且形状匹配，无需检查非法输入。同一列在训练集和测试集中的单位一致（例如米或米每秒），标准化结果为无量纲数值。只能从 train 逐列计算均值 mu 和总体标准差 sigma（ddof=0，即方差除以 N 而不是 N-1）。逐列定义 scale：sigma 为 0 时取数值 1，否则取 sigma；返回 (test - mu) / scale，形状为 (M, D)。零方差列仍需减去训练均值，不能直接把该列输出置零；只有一条训练样本时所有列按此规则处理。不得用测试集或合并数据重新计算任何统计量。M=0 时 test=[]，返回 []。例如 solve([[0, 10], [2, 14]], [[3, 8]]) 返回 [[2, -2]]。建议用 NumPy 沿 axis=0 求统计量并广播，不限制具体实现。返回 JSON 兼容列表，NumPy 数组请用 .tolist() 转换。浮点数绝对容差为 0.0001。",
+    "starter": "import numpy as np\n\ndef solve(train, test):\n    pass",
+    "solution": "import numpy as np\n\ndef solve(train, test):\n    if len(test) == 0:\n        return []\n    training = np.asarray(train, dtype=float)\n    testing = np.asarray(test, dtype=float)\n    mu = training.mean(axis=0)\n    sigma = training.std(axis=0, ddof=0)\n    scale = np.where(sigma == 0, 1.0, sigma)\n    return ((testing - mu) / scale).tolist()",
+    "tests": [
+      {
+        "args": [
+          [
+            [
+              1,
+              10
+            ],
+            [
+              3,
+              14
+            ],
+            [
+              5,
+              18
+            ]
+          ],
+          [
+            [
+              7,
+              6
+            ],
+            [
+              3,
+              14
+            ]
+          ]
+        ],
+        "expected": [
+          [
+            2.4494897428,
+            -2.4494897428
+          ],
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      {
+        "args": [
+          [
+            [
+              0,
+              10
+            ],
+            [
+              2,
+              14
+            ]
+          ],
+          []
+        ],
+        "expected": []
+      },
+      {
+        "args": [
+          [
+            [
+              2,
+              -1,
+              4
+            ]
+          ],
+          [
+            [
+              2,
+              -1,
+              4
+            ],
+            [
+              5,
+              -3,
+              10
+            ]
+          ]
+        ],
+        "expected": [
+          [
+            0,
+            0,
+            0
+          ],
+          [
+            3,
+            -2,
+            6
+          ]
+        ]
+      },
+      {
+        "args": [
+          [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              4
+            ]
+          ],
+          [
+            [
+              8,
+              6
+            ],
+            [
+              5,
+              -2
+            ]
+          ]
+        ],
+        "expected": [
+          [
+            3,
+            2
+          ],
+          [
+            0,
+            -2
+          ]
+        ]
+      },
+      {
+        "args": [
+          [
+            [
+              -2
+            ],
+            [
+              2
+            ]
+          ],
+          [
+            [
+              100
+            ]
+          ]
+        ],
+        "expected": [
+          [
+            50
+          ]
+        ]
+      }
+    ],
+    "hint": "训练集决定每列的中心和尺度，注意标准差为零时仅需处理分母。",
+    "why": "测试集模拟尚未见过的数据，把它参与均值或标准差计算就是数据泄漏，会让评估失去独立性。每列独立标准化可以避免混合不同特征的量纲。零方差列和单样本训练集必须有明确的分母约定，既避免除零，也保留测试值偏离训练常量的信息。",
+    "module": "learning",
+    "lesson": 2,
+    "cue": "哪些量在看到测试集之前就必须确定？",
+    "step": "只对 train 沿 axis=0 算均值和总体标准差，以 np.where 替换零分母；测试矩阵先减均值再除尺度。",
+    "check": "训练列 [5,5] 的均值 5、标准差 0。测试值 7 应变成 (7−5)/1=2，而非 0；加入其他测试行不应改变它。"
+  },
+  {
+    "id": "code16",
+    "title": "按每条轨迹计算 RMSE",
+    "q": "reference 和 estimated 是形状相同的 (B, T, D) 嵌套列表，分别存放 B 条参考轨迹及对应估计轨迹：第 0 轴是轨迹，第 1 轴是时间，第 2 轴是坐标分量。坐标单位为米，非空时 D >= 1，各轨迹有相同的 T，且对应帧已经对齐；数值有限，形状合法，无需检查非法输入。返回长度为 B 的列表，每项为一条轨迹的位置均方根误差 RMSE，单位为米：RMSE[b] = sqrt(sum_t(sum_d((estimated[b,t,d] - reference[b,t,d])**2)) / T)。先把每帧各坐标分量的平方误差相加，再沿时间求均值，最后开平方；不除以 D，也不把多条轨迹混在一起。单条轨迹两帧的误差向量若为 [3, 4] 和 [0, 0]，应返回约 [3.535534]，而不是逐元素绝对误差或各帧距离的平均值。B=0 时两个输入都是 []，返回 []；T=0 且 B>0 时每条轨迹表示为 []，约定每条返回 0，例如输入 [[], []] 与 [[], []] 返回 [0, 0]。T=1 时结果就是该帧的欧氏距离。建议用 NumPy 分别沿坐标轴和时间轴归约，不限制具体实现。返回 JSON 兼容列表，NumPy 数组请用 .tolist() 转换。浮点数绝对容差为 0.0001。",
+    "starter": "import numpy as np\n\ndef solve(reference, estimated):\n    pass",
+    "solution": "import numpy as np\n\ndef solve(reference, estimated):\n    batch_size = len(reference)\n    if batch_size == 0:\n        return []\n    if len(reference[0]) == 0:\n        return np.zeros(batch_size, dtype=float).tolist()\n    ref = np.asarray(reference, dtype=float)\n    est = np.asarray(estimated, dtype=float)\n    squared_distances = np.sum((est - ref) ** 2, axis=2)\n    rmse = np.sqrt(np.mean(squared_distances, axis=1))\n    return rmse.tolist()",
+    "tests": [
+      {
+        "args": [
+          [
+            [
+              [
+                0,
+                0
+              ],
+              [
+                1,
+                1
+              ],
+              [
+                2,
+                2
+              ]
+            ],
+            [
+              [
+                0,
+                0
+              ],
+              [
+                0,
+                0
+              ],
+              [
+                0,
+                0
+              ]
+            ]
+          ],
+          [
+            [
+              [
+                3,
+                4
+              ],
+              [
+                1,
+                1
+              ],
+              [
+                2,
+                2
+              ]
+            ],
+            [
+              [
+                1,
+                0
+              ],
+              [
+                0,
+                -2
+              ],
+              [
+                2,
+                0
+              ]
+            ]
+          ]
+        ],
+        "expected": [
+          2.8867513459,
+          1.7320508076
+        ]
+      },
+      {
+        "args": [
+          [],
+          []
+        ],
+        "expected": []
+      },
+      {
+        "args": [
+          [
+            [],
+            []
+          ],
+          [
+            [],
+            []
+          ]
+        ],
+        "expected": [
+          0,
+          0
+        ]
+      },
+      {
+        "args": [
+          [
+            [
+              [
+                1,
+                -2,
+                3
+              ]
+            ],
+            [
+              [
+                4,
+                5,
+                -6
+              ]
+            ]
+          ],
+          [
+            [
+              [
+                -1,
+                -5,
+                9
+              ]
+            ],
+            [
+              [
+                4,
+                5,
+                -6
+              ]
+            ]
+          ]
+        ],
+        "expected": [
+          7,
+          0
+        ]
+      },
+      {
+        "args": [
+          [
+            [
+              [
+                0
+              ],
+              [
+                1
+              ]
+            ]
+          ],
+          [
+            [
+              [
+                -3
+              ],
+              [
+                5
+              ]
+            ]
+          ]
+        ],
+        "expected": [
+          3.5355339059
+        ]
+      }
+    ],
+    "hint": "逐帧先算欧氏距离的平方，再在每条轨迹内部汇总。空批次和空轨迹不是一回事。",
+    "why": "np.sqrt((estimated - reference)**2) 只是逐元素绝对误差，没有对整条轨迹进行统计。位置 RMSE 对每帧欧氏距离的平方沿时间求均值后开平方，较大偏差会受到更大惩罚；若再除以坐标维数，算出的就是另一种分量级指标。保留批次轴才能分别评估不同轨迹。空轨迹的零值只是本题约定，不代表定位完美。",
+    "module": "python",
+    "lesson": 2,
+    "cue": "最终列表保留的是哪一根轴？",
+    "step": "检查两种空输入；依次沿坐标轴求平方和、沿时间轴求均值。中间形状是 (B,T)，开方后转成列表。",
+    "check": "一条轨迹的误差向量为 [3,4]、[0,0]，每帧平方距离是 25、0。除以 2 帧得到 12.5，再开根，而不是除以 4 个标量。"
+  }
+]

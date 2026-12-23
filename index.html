@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>ArmLab · 具身研究训练室</title>
+    <link rel="icon" href="/favicon.svg" />
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <aside class="sidebar">
+      <a class="brand" href="#home"
+        ><span class="brandmark"><i data-lucide="orbit"></i></span
+        ><span>ArmLab<small>具身研究训练室</small></span></a
+      >
+      <div class="nav-label">你的学习空间</div>
+      <nav id="nav"></nav>
+      <div class="sidebar-bottom">
+        <div class="online"><b></b> 离线优先 · 本地存储</div>
+        <p>让每一次练习，<br />成为下一步研究的基础。</p>
+        <span class="version">教材版 · V3</span>
+      </div>
+    </aside>
+    <div class="workspace">
+      <header class="topbar">
+        <div id="breadcrumb">学习工作台</div>
+        <div class="top-actions">
+          <span id="save-status">正在加载</span
+          ><button id="timer" class="quiet" title="开始或暂停25分钟专注计时">
+            <i data-lucide="timer"></i><span>25:00</span></button
+          ><button id="help-ai" class="small-button"><i data-lucide="sparkles"></i> 学习助教</button>
+          <div class="avatar">研</div>
+        </div>
+      </header>
+      <main id="main">
+        <section class="loading">
+          <div class="spinner"></div>
+          正在打开你的训练室…
+        </section>
+      </main>
+      <footer>ArmLab · 先理解，再验证，再创造。<span>仅供学习与仿真，不控制真实机器人。</span></footer>
+    </div>
+    <div id="toast" role="status" aria-live="polite"></div>
+    <dialog id="ai-dialog">
+      <div class="dialog-head">
+        <h2><i data-lucide="sparkles"></i> 学习助教</h2>
+        <button id="close-ai" class="icon-button" aria-label="关闭助教">×</button>
+      </div>
+      <p class="muted">离线提示随题提供。在线助教为可选功能，模型回答仍需验证。</p>
+      <details>
+        <summary>配置 OpenAI 兼容 API · 仅当前页面内存保存</summary>
+        <label
+          >完整 HTTPS 接口地址<input
+            id="ai-endpoint"
+            type="url"
+            placeholder="服务商的 chat/completions 完整地址" /></label
+        ><label>模型名称<input id="ai-model" placeholder="填写你有权限使用的模型" /></label
+        ><label
+          >API 密钥<input
+            id="ai-key"
+            type="password"
+            autocomplete="off"
+            placeholder="不会写入进度、备份或本地磁盘"
+        /></label>
+      </details>
+      <label
+        >想弄懂什么？<textarea
+          id="ai-prompt"
+          rows="5"
+          placeholder="例如：请用一个数值例子解释相对姿态。"
+        ></textarea></label
+      ><label class="checkline"
+        ><input id="ai-consent" type="checkbox" />同意将上方文本发送至我配置的 API
+        服务商；不发送其他笔记。</label
+      ><button id="send-ai" class="primary">发送问题</button>
+      <pre id="ai-answer" class="ai-answer">你也可以直接使用练习中的提示和解析，无需配置 API。</pre>
+    </dialog>
+    <script src="/runtime/lucide.min.js"></script>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>
