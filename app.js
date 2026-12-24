@@ -1,5 +1,16 @@
 import { modules, projects } from './lessons.js';
 import { mountLab } from './labs.js';
+import {
+  toleranceOf,
+  latestAttempt,
+  isMastered,
+  isDue,
+  tagSummary,
+  weakestTags,
+  lessonKey,
+  nextLesson,
+  dailyPlan,
+} from './logic.js';
 const $ = (s) => document.querySelector(s),
   E = (s) =>
     String(s ?? '').replace(
@@ -81,21 +92,19 @@ function val(section, key, def) {
   return state[section][key]?.value ?? def;
 }
 function latest(id) {
-  return state.attempts
-    .filter((a) => a.qid === id)
-    .sort((a, b) => a.time.localeCompare(b.time))
-    .at(-1);
+  return latestAttempt(state.attempts, id);
+}
+function suspended(id) {
+  return !!val('suspended', id, false);
 }
 function mastered(q) {
-  let a = latest(q.id);
-  return a?.correct && !a.hinted && !a.revealed;
+  return isMastered(state.attempts, q.id);
 }
 function due(q) {
-  let a = latest(q.id);
-  return a && (!a.correct || new Date(a.due || a.time) <= new Date());
+  return !suspended(q.id) && isDue(state.attempts, q.id);
 }
 function moduleProgress(m) {
-  const qs = questions.filter((q) => q.module === m.id);
+  const qs = questions.filter((q) => q.module === m.id && !suspended(q.id));
   return { n: qs.length, done: qs.filter(mastered).length };
 }
 function record(qid, correct, hinted = false, revealed = false) {
@@ -157,18 +166,24 @@ function renderHome() {
     day = state.attempts.filter(
       (a) => new Date(a.time).toLocaleDateString('en-CA') === today(),
     ).length;
-  const m = modules.find((m) => moduleProgress(m).done < moduleProgress(m).n) || modules[0];
+  const next = nextLesson(modules, state.lessons || {});
   const review = questions.filter(due).length,
-    plan = { 30: [8, 10, 7, 5], 45: [10, 15, 10, 10], 60: [15, 20, 15, 10] }[
-      val('settings', 'minutes', 45)
-    ] || [10, 15, 10, 10];
+    plan = dailyPlan({
+      modules,
+      questions,
+      coding,
+      projects,
+      state,
+      labNames,
+      minutes: val('settings', 'minutes', 45),
+    });
   $('#main').innerHTML =
     head(
       '把好奇，变成研究能力。',
       '从一条轨迹、一次变换、一个小实验开始。',
       `<span class="pill gray">${new Date().toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' })}</span>`,
     ) +
-    `<section class="hero"><div class="hero-content"><span class="pill">${icon('route')} 为机器人科研打好基础</span><h2>读懂原理，动手验证。<br>搭建你的具身智能知识地图。</h2><p>8 个能力模块 · ${questions.length} 道基础练习 · 3 个可视化实验<br>每天 30–60 分钟，让知识在实践中连接起来。</p><div class="hero-buttons"><a class="primary" href="#lesson/${m.id}/0">${icon('play')} ${done ? '继续学习' : '开始学习'}</a><button class="secondary" data-act="diagnose">${icon('scan-line')} 8 题起点评估</button></div></div><div class="hero-art">${armArt}<span class="art-label">HUMAN → MOTION → ROBOT</span></div></section><div class="stats-grid">${[
+    `<section class="hero"><div class="hero-content"><span class="pill">${icon('route')} 为机器人科研打好基础</span><h2>读懂原理，动手验证。<br>搭建你的具身智能知识地图。</h2><p>8 个能力模块 · ${questions.length} 道基础练习 · 3 个可视化实验<br>每天 30–60 分钟，让知识在实践中连接起来。</p><div class="hero-buttons"><a class="primary" href="${next ? `#lesson/${next.moduleId}/${next.index}` : '#projects'}">${icon('play')} ${next ? (done ? '继续学习' : '开始学习') : '打开项目'}</a><button class="secondary" data-act="diagnose">${icon('scan-line')} 8 题起点评估</button></div></div><div class="hero-art">${armArt}<span class="art-label">HUMAN → MOTION → ROBOT</span></div></section><div class="stats-grid">${[
       ['独立答对', done, '/ ' + questions.length, 'circle-check'],
       ['今日练习', day, '次', 'pencil-line'],
       ['待巩固', review, '题', 'rotate-ccw'],
@@ -180,8 +195,19 @@ function renderHome() {
       )
       .join(
         '',
-      )}</div><div class="home-columns"><section><div class="section-head"><h2>你的能力地图</h2><a class="text-button" href="#learn">查看完整路线 ${icon('arrow-right')}</a></div><div class="module-grid">${modules.map(moduleCard).join('')}</div></section><aside><div class="section-head"><h2>今天，学一点</h2><span>按你的节奏</span></div><div class="panel"><div class="flex space-between"><span class="pill green">轻量学习计划</span>${icon('sun')}</div><div class="daily-time"><b>${val('settings', 'minutes', 45)}</b><span>分钟 / 建议投入</span></div><div class="schedule"><a href="#lesson/${m.id}/0">理解一个概念<small>约 ${plan[0]} 分钟 · ${m.name}</small></a><a href="#train">完成一组练习<small>约 ${plan[1]} 分钟 · 练习与即时反馈</small></a><a href="#labs">做一次可视化实验<small>约 ${plan[2]} 分钟 · 观察、预测、验证</small></a><a href="#review">写下自己的解释<small>约 ${plan[3]} 分钟 · 回忆与复盘</small></a></div><button class="primary full" data-act="daily">开始今日练习 ${icon('arrow-right')}</button></div><div class="panel principle">${icon('lightbulb')}<h3>AI 可以帮你写代码，<br>但理解需要你亲自完成。</h3><p>每次练习，试着回答：输入是什么？假设是什么？结果又该如何验证？</p></div><div class="panel"><h3>先复习，再向前</h3><p class="muted">${review ? `有 ${review} 道题等待你重新解释。` : '你的复习清单会随练习自动建立。'}复习不是追求连续打卡，而是找回理解。</p><a class="text-button" href="#review">打开复习清单 ${icon('arrow-right')}</a></div></aside></div>`;
+      )}</div><div class="home-columns"><section><div class="section-head"><h2>你的能力地图</h2><a class="text-button" href="#learn">查看完整路线 ${icon('arrow-right')}</a></div><div class="module-grid">${modules.map(moduleCard).join('')}</div></section><aside><div class="section-head"><h2>今天，学一点</h2><span>按你的节奏</span></div><div class="panel"><div class="flex space-between"><span class="pill green">今日计划 · 约 ${plan.totalMinutes} 分钟</span>${icon('sun')}</div><div class="daily-time"><b>${val('settings', 'minutes', 45)}</b><span>分钟 / 建议投入</span></div><div class="schedule">${plan.tasks.length ? plan.tasks.map((t, i) => `<a href="${t.href}"><span class="step-no">${i + 1}</span>${E(t.label)}<small>约 ${t.minutes} 分钟 · ${E(t.detail)}</small></a>`).join('') : '<p class="muted">今天的计划已完成。可以自由复习，或到题库重做任意练习。</p>'}</div>${plan.tasks.length ? `<button class="primary full" data-act="daily">开始今日学习 ${icon('arrow-right')}</button>` : ''}</div><div class="panel principle">${icon('lightbulb')}<h3>AI 可以帮你写代码，<br>但理解需要你亲自完成。</h3><p>每次练习，试着回答：输入是什么？假设是什么？结果又该如何验证？</p></div><div class="panel"><h3>先复习，再向前</h3><p class="muted">${review ? `有 ${review} 道题等待你重新解释。` : '你的复习清单会随练习自动建立。'}复习不是追求连续打卡，而是找回理解。</p><a class="text-button" href="#review">打开复习清单 ${icon('arrow-right')}</a></div></aside></div>`;
   bindHome();
+}
+function currentPlan() {
+  return dailyPlan({
+    modules,
+    questions,
+    coding,
+    projects,
+    state,
+    labNames,
+    minutes: val('settings', 'minutes', 45),
+  });
 }
 function bindHome() {
   document.querySelectorAll('[data-act]').forEach(
@@ -195,8 +221,13 @@ function bindHome() {
             'diagnose',
           );
         } else if (b.dataset.act === 'daily') {
-          let qs = [...questions.filter(due), ...questions.filter((q) => !latest(q.id))];
-          start([...new Map(qs.map((q) => [q.id, q])).values()].slice(0, 10));
+          const first = currentPlan().tasks[0];
+          if (!first) return toast('今日没有待办，可以自由练习');
+          if (first.kind === 'review' && first.ids?.length) {
+            start(first.ids.map((id) => questions.find((q) => q.id === id)).filter(Boolean));
+          } else {
+            location.hash = first.href.slice(1);
+          }
         }
       }),
   );
@@ -303,7 +334,7 @@ function renderLesson(id, n = 0) {
       `前置建议：${m.prereq}`,
       `<a href="#train/${m.id}" class="secondary">去练习 ${icon('arrow-right')}</a>`,
     ) +
-    `<div class="tabs">${m.topics.map((s, i) => `<button data-lesson="${i}" class="${n === i ? 'active' : ''}">${i + 1}. ${s}</button>`).join('')}</div><article class="lesson"><div class="panel"><div class="eyebrow">教材版 V3 · 第 ${n + 1} / 3 节 · ${m.topics[n]}</div>
+    `<div class="tabs">${m.topics.map((s, i) => `<button data-lesson="${i}" class="${n === i ? 'active' : ''}">${i + 1}. ${s}</button>`).join('')}</div><article class="lesson"><div class="panel"><div class="eyebrow">教材版 V4 · 第 ${n + 1} / 3 节 · ${m.topics[n]}</div>
       ${lessonContent(l)}
       ${l.lab !== undefined ? `<a class="text-button" href="#labs/${l.lab}">${icon('flask-conical')} 交互实验 · ${labNames[l.lab]}</a>` : ''}
       <div class="practice-links">${coding
@@ -319,8 +350,34 @@ function renderLesson(id, n = 0) {
     .querySelectorAll('[data-lesson]')
     .forEach((b) => (b.onclick = () => (location.hash = `lesson/${m.id}/${b.dataset.lesson}`)));
   bindReading($('.reading'));
-  $('#lesson-exercise').onclick = () => start(practice);
+  const readKey = lessonKey(m.id, n);
+  const markRead = () => {
+    if (!val('lessons', readKey, false)) set('lessons', readKey, true);
+  };
+  const sentinel = document.querySelector('.lesson .self-check') || document.querySelector('.lesson .sources');
+  let observer = null;
+  if (sentinel && 'IntersectionObserver' in window) {
+    observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          markRead();
+          observer.disconnect();
+        }
+      },
+      { threshold: 0.25 },
+    );
+    observer.observe(sentinel);
+  }
+  $('#lesson-exercise').onclick = () => {
+    markRead();
+    start(practice);
+  };
   noteBinding('#lesson-note', `lesson-${m.id}-${n}`);
+  const noteDispose = disposed;
+  disposed = () => {
+    observer?.disconnect();
+    noteDispose?.();
+  };
   $('#lesson-ai').onclick = () =>
     showAI(`我正在学习「${m.name} / ${l.title}」。${l.lead}\n请用不同的具体例子帮助我理解。`);
 }
@@ -358,7 +415,7 @@ function renderTrain(module) {
       qs
         .map(
           (q) =>
-            `<div class="list-row"><div class="module-icon" style="--mc:${M(q.module).color}">${icon(M(q.module).icon)}</div><div class="row-title"><h3>${E(q.q)}</h3><p>${M(q.module).name} · L${q.level} · ${E(q.tag)} · ${q.choices ? '选择' : '数值填空'}</p></div><span class="badge-status ${mastered(q) ? 'pass' : ''}">${mastered(q) ? '已答对' : latest(q.id) ? '待巩固' : '未练习'}</span><button class="text-button" data-q="${E(q.id)}">练习 ${icon('arrow-right')}</button></div>`,
+            `<div class="list-row"><div class="module-icon" style="--mc:${M(q.module).color}">${icon(M(q.module).icon)}</div><div class="row-title"><h3>${E(q.q)}</h3><p>${M(q.module).name} · L${q.level} · ${E(q.tag)} · ${q.choices ? '选择' : '数值填空'}${q.section != null && Number.isInteger(q.lesson) ? ` · 第 ${q.section + 1} 节` : ''}</p></div><span class="badge-status ${mastered(q) && !suspended(q.id) ? 'pass' : ''}">${suspended(q.id) ? '已暂停' : mastered(q) ? '已答对' : latest(q.id) ? '待巩固' : '未练习'}</span><button class="text-button" data-q="${E(q.id)}">练习 ${icon('arrow-right')}</button></div>`,
         )
         .join('');
     if (!qs.length)
@@ -445,16 +502,23 @@ function bindStudyHelp(q, markUsed) {
       }),
   );
   const dialog = $('#topic-dialog');
-  if (dialog)
-    $('#read-topic').onclick = () => {
-      if (!$('#submit-answer')?.disabled) useHelp();
-      if (!dialog.querySelector('.reading')) {
-        dialog.querySelector('.lesson').innerHTML = lessonContent(M(q.module).lessons[q.lesson]);
-        bindReading(dialog.querySelector('.reading'));
-        dialog.onclose = () => stopExample?.();
-      }
-      dialog.showModal();
-    };
+  function openTopic(section) {
+    if (!dialog) return;
+    if (!$('#submit-answer')?.disabled) useHelp();
+    if (!dialog.querySelector('.reading')) {
+      dialog.querySelector('.lesson').innerHTML = lessonContent(M(q.module).lessons[q.lesson]);
+      bindReading(dialog.querySelector('.reading'));
+      dialog.onclose = () => stopExample?.();
+    }
+    dialog.showModal();
+    const target = Number.isInteger(section)
+      ? dialog.querySelectorAll('.reading > section > h3')[section]
+      : null;
+    if (target) target.scrollIntoView({ block: 'start' });
+    else dialog.querySelector('.reading')?.scrollIntoView({ block: 'start' });
+  }
+  if (dialog) $('#read-topic').onclick = () => openTopic();
+  return { openTopic, useHelp };
 }
 function answerLabel(q, value, reference = false) {
   if (q.choices) return `${String.fromCharCode(65 + value)} · ${E(q.choices[value])}`;
@@ -485,7 +549,7 @@ function renderQuestion(id) {
       `${m.name} / ${E(q.tag)}`,
       `<a href="#train" class="text-button">返回题库 ${icon('arrow-up-right')}</a>`,
     ) +
-    `<div class="exercise-layout"><section><article class="exercise-card"><div class="flex space-between"><div class="chips"><span class="pill">L${q.level} · ${['理解', '应用', '分析'][q.level - 1]}</span><span class="pill gray">${q.choices ? '单项选择' : '数值填空'}</span><span class="pill gray">${Math.max(1, qi + 1)} / ${queue.length || 1}</span></div><button class="icon-button ${val('bookmarks', q.id, false) ? 'selected' : ''}" id="bookmark" title="收藏题目">${icon('bookmark')}</button></div><div class="progress"><b style="width:${queue.length ? ((qi + 1) / queue.length) * 100 : 100}%"></b></div><div class="question">${E(q.q)}</div>${q.code ? `<pre>${E(q.code)}</pre>` : ''}<div class="choices">${q.choices ? q.choices.map((c, i) => `<button class="choice" data-choice="${i}"><span>${String.fromCharCode(65 + i)}</span><div>${E(c)}</div></button>`).join('') : `<label>你的答案（只填数字）<input id="numeric-answer" type="number" step="any" class="blank-input" placeholder="输入计算结果"></label><small class="muted">允许绝对误差：${q.tol ?? 0.0001}；单位与题面一致。</small>`}</div>${studyHelp(q)}<div class="question-actions" id="answer-actions"><button id="reveal" class="text-button">直接看解析</button><button id="submit-answer" class="primary">检查答案 ${icon('arrow-right')}</button></div><div id="feedback-area" role="status"></div></article><div id="queue-actions" style="margin-top:18px"></div></section><aside><div class="panel"><div class="eyebrow">THINK LIKE A RESEARCHER</div><h3>先问自己三个问题</h3><p class="muted">1. 输入的单位与坐标是什么？<br>2. 结论依赖什么假设？<br>3. 如何验证答案，而不是猜答案？</p></div><div class="panel"><h3>我的思考</h3><textarea id="question-note" rows="6" placeholder="写下推理、出错原因或还不理解的地方…">${E(val('notes', q.id, ''))}</textarea><small class="muted">自动保存在本机，可在复习页找回。</small><button id="question-ai" class="text-button" style="margin-top:12px">${icon('sparkles')} 向助教请教</button></div></aside></div>`;
+    `<div class="exercise-layout"><section><article class="exercise-card"><div class="flex space-between"><div class="chips"><span class="pill">L${q.level} · ${['理解', '应用', '分析'][q.level - 1]}</span><span class="pill gray">${q.choices ? '单项选择' : '数值填空'}</span><span class="pill gray">${Math.max(1, qi + 1)} / ${queue.length || 1}</span></div><div class="flex" style="gap:6px"><button class="icon-button ${val('bookmarks', q.id, false) ? 'selected' : ''}" id="bookmark" title="收藏题目" aria-label="收藏题目">${icon('bookmark')}</button><button class="icon-button ${suspended(q.id) ? 'selected' : ''}" id="suspend" title="${suspended(q.id) ? '已暂停，点击恢复' : '标记疑似有误并移出复习'}" aria-label="暂停此题">${icon('flag')}</button></div></div><div class="progress"><b style="width:${queue.length ? ((qi + 1) / queue.length) * 100 : 100}%"></b></div><div class="question">${E(q.q)}</div>${q.code ? `<pre>${E(q.code)}</pre>` : ''}<div class="choices">${q.choices ? q.choices.map((c, i) => `<button class="choice" data-choice="${i}"><span>${String.fromCharCode(65 + i)}</span><div>${E(c)}</div></button>`).join('') : `<label>你的答案（只填数字）<input id="numeric-answer" type="number" step="any" class="blank-input" placeholder="输入计算结果"></label><small class="muted">${Number.isInteger(q.digits) ? `按要求保留 ${q.digits} 位小数即视为正确` : '数值答案'}（允许绝对误差 ≤ ${toleranceOf(q)}）；单位与题面一致。</small>`}</div>${studyHelp(q)}<div class="question-actions" id="answer-actions"><button id="reveal" class="text-button">直接看解析</button><button id="submit-answer" class="primary">检查答案 ${icon('arrow-right')}</button></div><div id="feedback-area" role="status"></div></article><div id="queue-actions" style="margin-top:18px"></div></section><aside><div class="panel"><div class="eyebrow">THINK LIKE A RESEARCHER</div><h3>先问自己三个问题</h3><p class="muted">1. 输入的单位与坐标是什么？<br>2. 结论依赖什么假设？<br>3. 如何验证答案，而不是猜答案？</p></div><div class="panel"><h3>我的思考</h3><textarea id="question-note" rows="6" placeholder="写下推理、出错原因或还不理解的地方…">${E(val('notes', q.id, ''))}</textarea><small class="muted">自动保存在本机，可在复习页找回。</small><button id="question-ai" class="text-button" style="margin-top:12px">${icon('sparkles')} 向助教请教</button></div></aside></div>`;
   document.querySelectorAll('[data-choice]').forEach(
     (b) =>
       (b.onclick = () => {
@@ -500,7 +564,14 @@ function renderQuestion(id) {
     set('bookmarks', q.id, !val('bookmarks', q.id, false));
     $('#bookmark').classList.toggle('selected', val('bookmarks', q.id, false));
   };
-  bindStudyHelp(q, () => {
+  $('#suspend').onclick = () => {
+    const on = !suspended(q.id);
+    set('suspended', q.id, on);
+    $('#suspend').classList.toggle('selected', on);
+    $('#suspend').title = on ? '已暂停，点击恢复' : '标记疑似有误并移出复习';
+    toast(on ? '已暂停此题：不再进入复习与今日计划' : '已恢复此题');
+  };
+  const { openTopic } = bindStudyHelp(q, () => {
     hinted = true;
   });
   function check(show) {
@@ -517,7 +588,7 @@ function renderQuestion(id) {
     $('#toast').classList.remove('show');
     const value = q.choices ? selection : $('#numeric-answer').valueAsNumber;
     const delta = Math.abs(value - q.answer);
-    const tolerance = q.tol ?? 0.0001;
+    const tolerance = toleranceOf(q);
     const roundoff =
       tolerance > 0 ? Number.EPSILON * Math.max(Math.abs(value), Math.abs(q.answer)) : 0;
     const correct = !show && (q.choices ? value === q.answer : delta <= tolerance + roundoff);
@@ -541,6 +612,9 @@ function renderQuestion(id) {
           ? '回答正确 · 使用过帮助'
           : '独立答对'
         : '本次未答对';
+    const lessonObj = Number.isInteger(q.lesson) ? M(q.module).lessons[q.lesson] : null;
+    const sectionObj =
+      lessonObj && Number.isInteger(q.section) ? lessonObj.sections[q.section] : null;
     $('#feedback-area').innerHTML = `<div class="feedback ${correct ? '' : 'error'}">
       <strong>${outcome}</strong>
       ${!show ? `<p>你的答案：${answerLabel(q, value)}</p>` : ''}
@@ -549,7 +623,13 @@ function renderQuestion(id) {
       ${q.step ? `<h3>从哪里入手</h3><p>${E(q.step)}</p>` : ''}
       <h3>${q.choices ? '判断依据' : '计算过程'}</h3><p>${E(q.why)}</p>
       ${q.check ? `<h3>验算与辨析</h3><p>${E(q.check)}</p>` : ''}
+      ${
+        sectionObj
+          ? `<button class="text-button" id="reread-section">${icon('book-open')} 重读第 ${q.section + 1} 节 · ${E(sectionObj.heading)}</button>`
+          : ''
+      }
     </div>`;
+    $('#reread-section')?.addEventListener('click', () => openTopic(q.section));
     $('#feedback-area').scrollIntoView({ block: 'nearest' });
     $('#queue-actions').innerHTML =
       `<button class="primary" id="next-q">${qi < queue.length - 1 ? '下一题' : '查看本轮小结'} ${icon('arrow-right')}</button>`;
@@ -611,30 +691,68 @@ function renderLabs(n = 0) {
     toast('实验挑战已完成，记录已保存');
   });
 }
-function runPython(source, tests, output, onFinish) {
+let pyWorker = null,
+  pyCurrent = null,
+  pyRunSeq = 0;
+
+function resetPyWorker() {
+  pyCurrent = null;
+  if (pyWorker) {
+    pyWorker.terminate();
+    pyWorker = null;
+  }
+}
+
+function ensurePyWorker() {
+  if (pyWorker) return pyWorker;
   const worker = new Worker('/worker.js');
-  output.textContent = '正在加载本地 Python 和 NumPy…';
-  let timer = setTimeout(() => finish('初始化超过 60 秒，请检查 runtime 目录是否完整。'), 60000);
-  function finish(message, result) {
+  worker.onmessage = ({ data }) => {
+    const run = pyCurrent;
+    if (!run || data.id !== run.id) return;
+    if (data.ready) return run.ready();
+    if (data.error) return run.finish('解释器出错：' + data.error, null, true);
+    const r = data.result;
+    run.finish(r.error || r.output || '运行完成，无打印输出。', r);
+  };
+  worker.onerror = (e) => {
+    const run = pyCurrent;
+    if (run) run.finish('解释器出错：' + (e.message || '未知错误'), null, true);
+    else resetPyWorker();
+  };
+  pyWorker = worker;
+  return worker;
+}
+
+function runPython(source, tests, output, onFinish) {
+  const fresh = !pyWorker;
+  const worker = ensurePyWorker();
+  const id = ++pyRunSeq;
+  const RUN_TIMEOUT = '运行超过 10 秒，已中止。请检查循环条件与数据规模。';
+  const run = { id, done: false };
+  let timer = null;
+  const arm = (ms, message) => {
     clearTimeout(timer);
-    worker.terminate();
+    timer = setTimeout(() => run.finish(message, null, true), ms);
+  };
+  run.ready = () => {
+    output.textContent = '正在运行…';
+    arm(10000, RUN_TIMEOUT);
+  };
+  run.finish = (message, result, killed = false) => {
+    if (run.done) return;
+    run.done = true;
+    clearTimeout(timer);
+    if (pyCurrent === run) pyCurrent = null;
+    if (killed) resetPyWorker();
     output.textContent = message;
     onFinish(result);
-  }
-  worker.onerror = (e) => finish('解释器出错：' + e.message);
-  worker.onmessage = ({ data }) => {
-    if (data.ready) {
-      clearTimeout(timer);
-      output.textContent = '正在运行…';
-      timer = setTimeout(() => finish('运行超过 10 秒，已中止。请检查循环条件与数据规模。'), 10000);
-      return;
-    }
-    if (data.error) return finish(data.error);
-    const r = data.result;
-    finish(r.error || r.output || '运行完成，无打印输出。', r);
   };
-  worker.postMessage({ source, tests });
-  return () => finish('运行已停止；编辑内容保留。');
+  pyCurrent = run;
+  output.textContent = fresh ? '正在加载本地 Python 和 NumPy…（仅首次需要，约几秒）' : '正在运行…';
+  if (fresh) arm(60000, '初始化超过 60 秒，请检查 runtime 目录是否完整。');
+  else arm(10000, RUN_TIMEOUT);
+  worker.postMessage({ id, source, tests });
+  return () => run.finish('运行已停止；编辑内容保留。', null, true);
 }
 function renderCode(id) {
   const c = coding.find((x) => x.id === id) || coding[0];
@@ -743,7 +861,7 @@ function renderProjects(n) {
 function renderReview(mode = 'due') {
   const lists = {
     due: questions.filter(due),
-    wrong: questions.filter((q) => latest(q.id) && !mastered(q)),
+    wrong: questions.filter((q) => latest(q.id) && !mastered(q) && !suspended(q.id)),
     star: questions.filter((q) => val('bookmarks', q.id, false)),
   };
   $('#main').innerHTML =
@@ -811,7 +929,12 @@ function renderReview(mode = 'due') {
 }
 function renderStats() {
   const p = modules.map(moduleProgress),
-    ratios = p.map((x) => (x.n ? x.done / x.n : 0));
+    ratios = p.map((x) => (x.n ? x.done / x.n : 0)),
+    tags = tagSummary(questions, state.attempts, Date.now(), suspended),
+    weak = weakestTags(tags, 5),
+    practicedTags = tags
+      .filter((t) => t.practiced > 0)
+      .sort((a, b) => a.rate - b.rate || b.practiced - a.practiced || a.tag.localeCompare(b.tag, 'zh-Hans-CN'));
   function poly(r) {
     return ratios
       .map((_, i) => {
@@ -839,6 +962,17 @@ function renderStats() {
             `<tr><td>${fmt(a.time)}</td><td>${E(questions.find((q) => q.id === a.qid)?.tag || coding.find((q) => q.id === a.qid)?.title || a.qid)}</td><td>${a.correct ? '答对' : '待巩固'}</td><td>${a.revealed ? '查看解析' : a.hinted ? '使用帮助' : '独立尝试'}</td></tr>`,
         )
         .join('') || '<tr><td colspan="4">完成练习后会显示记录。</td></tr>'
+    }</tbody></table></div></div><div class="panel" style="margin-top:22px"><h3>知识点薄弱点</h3><p class="muted">按题目标签聚合你的作答记录，帮助决定下一节该重读什么。独立答对指最近一次未用提示、未看解析答对。</p>${
+      weak.length
+        ? `<div class="help-note">最该重读的 ${weak.length} 个知识点：${weak.map((t) => `<span class="pill" style="margin:2px 4px 2px 0">${E(t.tag)} · 独立 ${t.mastered}/${t.practiced}</span>`).join('')}</div>`
+        : '<p class="muted">练习后，这里会列出独立答对率最低的知识点。</p>'
+    }<div class="history"><table><thead><tr><th>知识点标签</th><th>题数</th><th>已练</th><th>独立答对</th><th>用过帮助</th><th>近 7 天练习</th></tr></thead><tbody>${
+      practicedTags
+        .map(
+          (t) =>
+            `<tr><td>${E(t.tag)}</td><td>${t.total}</td><td>${t.practiced}</td><td>${t.mastered}</td><td>${t.helped}</td><td>${t.recent}</td></tr>`,
+        )
+        .join('') || '<tr><td colspan="6">还没有练习记录。</td></tr>'
     }</tbody></table></div></div>`;
 }
 function download(data, name) {

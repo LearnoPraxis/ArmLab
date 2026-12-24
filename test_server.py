@@ -127,6 +127,7 @@ class ServerRegressionTests(unittest.TestCase):
         state['attempts'] = [self.attempt()]
         for section, key, value in [('notes', 'math01', '中文笔记'), ('code', 'code01', 'print(1)'),
                                     ('bookmarks', 'math01', True), ('labs', 'lab01', False),
+                                    ('lessons', 'lesson-math-0', True), ('suspended', 'math01', False),
                                     ('projects', 'project01', [0, 2]), ('settings', 'minutes', 30)]:
             state[section][key] = {'value': value, 'ts': 100}
         return state
@@ -388,6 +389,32 @@ class ServerRegressionTests(unittest.TestCase):
                       {**self.empty_state(), 'attempts': {}}, {**self.empty_state(), 'notes': []}]:
             with self.subTest(state=state):
                 self.assert_rejected_state(state)
+
+    def test_legacy_backup_missing_new_sections_is_upgraded(self):
+        legacy = self.full_state()
+        for key in ['lessons', 'suspended']:
+            del legacy[key]
+        saved = self.post('/api/save', {'state': legacy})
+        self.assertEqual(saved['state']['lessons'], {})
+        self.assertEqual(saved['state']['suspended'], {})
+        self.assertEqual(saved['state']['notes'], legacy['notes'])
+        self.assertEqual(saved['state']['attempts'], legacy['attempts'])
+
+    def test_new_sections_reject_non_bool_values(self):
+        for section in ['lessons', 'suspended']:
+            for value in [1, 0, 'true', None, [], {}]:
+                with self.subTest(section=section, value=value):
+                    state = self.full_state()
+                    state[section] = {'lesson-math-0': {'value': value, 'ts': 100}}
+                    self.assert_rejected_state(state)
+
+    def test_builtin_questions_mapped_to_sections(self):
+        _, _, data = self.request('GET', '/api/bootstrap')
+        for question in data['questions']:
+            with self.subTest(question=question['id']):
+                self.assertIn('section', question)
+                self.assertIs(type(question['section']), int)
+                self.assertTrue(0 <= question['section'] <= 8)
 
     def test_static_pages_and_security_headers(self):
         for path, filename in [('/', 'index.html'), ('/index.html', 'index.html'), ('/style.css', 'style.css')]:

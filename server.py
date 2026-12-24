@@ -1,4 +1,5 @@
 import argparse
+import copy
 import datetime
 import ipaddress
 import json
@@ -21,7 +22,7 @@ ROOT = Path(__file__).resolve().parent
 TOKEN = secrets.token_urlsafe(32)
 LOCK = threading.Lock()
 DB = ROOT / '.local' / 'progress.sqlite3'
-EMPTY = {'attempts': [], 'notes': {}, 'bookmarks': {}, 'projects': {}, 'code': {}, 'labs': {}, 'settings': {}}
+EMPTY = {'attempts': [], 'notes': {}, 'bookmarks': {}, 'projects': {}, 'code': {}, 'labs': {}, 'lessons': {}, 'suspended': {}, 'settings': {}}
 FILES = ['fundamentals', 'motion', 'sensing', 'research']
 
 
@@ -29,15 +30,21 @@ def load_json(name):
     return json.loads((ROOT / (name + '.json')).read_text('utf-8'))
 
 
+def normalize_state(state):
+    # 旧备份缺少后来新增的分区时补默认值；未知字段或缺少 attempts 仍然拒绝。
+    if not isinstance(state, dict) or 'attempts' not in state or set(state) - set(EMPTY):
+        raise ValueError('备份结构不匹配')
+    return {key: copy.deepcopy(state[key]) if key in state else copy.deepcopy(default) for key, default in EMPTY.items()}
+
+
 def get_state():
     with closing(sqlite3.connect(DB)) as conn, conn:
         row = conn.execute('SELECT data, revision FROM state WHERE id=1').fetchone()
-    return json.loads(row[0]), row[1]
+    return normalize_state(json.loads(row[0])), row[1]
 
 
 def check_state(state):
-    if not isinstance(state, dict) or set(state) != set(EMPTY):
-        raise ValueError('备份结构不匹配')
+    state = normalize_state(state)
     if not isinstance(state['attempts'], list) or len(state['attempts']) > 100000:
         raise ValueError('练习记录格式不正确或过大')
     for a in state['attempts']:
@@ -61,12 +68,13 @@ def check_state(state):
                 raise ValueError('进度项结构不正确')
             if k in ('notes', 'code') and (not isinstance(val.get('value'), str) or len(val['value']) > 100000):
                 raise ValueError('笔记或代码长度不正确')
-            if k in ('bookmarks', 'labs') and type(val.get('value')) is not bool:
+            if k in ('bookmarks', 'labs', 'lessons', 'suspended') and type(val.get('value')) is not bool:
                 raise ValueError('标记类型不正确')
             if k == 'projects' and (not isinstance(val.get('value'), list) or any(type(x) is not int or not 0 <= x < 20 for x in val['value'])):
                 raise ValueError('项目步骤格式不正确')
             if k == 'settings' and (key not in ['minutes', 'timer'] or not isinstance(val.get('value'), (int, float)) or not 0 <= val['value'] <= 36000):
                 raise ValueError('设置格式不正确')
+    return state
 
 
 def merge(a, b):
@@ -124,7 +132,7 @@ class Handler(SimpleHTTPRequestHandler):
         if path == '/api/export':
             state, _ = get_state()
             return self.reply({'app': 'ArmLab', 'version': 1, 'state': state})
-        allowed = {'/', '/index.html', '/style.css', '/app.js', '/lessons.js', '/labs.js', '/worker.js', '/favicon.svg'}
+        allowed = {'/', '/index.html', '/style.css', '/app.js', '/logic.js', '/lessons.js', '/labs.js', '/worker.js', '/favicon.svg'}
         runtime_paths = {'/runtime/' + x.name for x in (ROOT / 'runtime').iterdir() if x.is_file()}
         if path not in allowed and path not in runtime_paths:
             return self.reply({'error': '不存在'}, 404)
@@ -154,10 +162,10 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.reply({'error': '请求为空或超过 12 MB'}, 413)
             body = json.loads(self.rfile.read(size), parse_constant=lambda x: (_ for _ in ()).throw(ValueError('数值非法')))
             if self.path == '/api/save':
-                check_state(body['state'])
+                incoming = check_state(body['state'])
                 with LOCK:
                     old, rev = get_state()
-                    data = merge(old, body['state'])
+                    data = merge(old, incoming)
                     check_state(data)
                     with closing(sqlite3.connect(DB)) as conn, conn:
                         conn.execute('UPDATE state SET data=?, revision=? WHERE id=1', (json.dumps(data, ensure_ascii=False), rev + 1))

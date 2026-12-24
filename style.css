@@ -1829,3 +1829,18 @@ th {
     padding: 10px 12px;
   }
 }
+
+.schedule a .step-no {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: #e8f0ff;
+  color: #315baa;
+  font-size: 10px;
+  font-weight: 700;
+  vertical-align: 1px;
+}

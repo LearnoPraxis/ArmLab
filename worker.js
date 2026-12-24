@@ -1,12 +1,8 @@
 importScripts('/runtime/pyodide.js');
-onmessage = async ({ data }) => {
-  try {
-    const py = await loadPyodide({ indexURL: '/runtime/' });
-    await py.loadPackage('numpy');
-    postMessage({ ready: true });
-    py.globals.set('source_text', data.source);
-    py.globals.set('test_text', JSON.stringify(data.tests || []));
-    const result = await py.runPythonAsync(`
+let loadPromise = null;
+
+// 常驻 Worker：Pyodide 与 NumPy 只加载一次；超时或手动停止时由页面销毁并重建本 Worker。
+const RUNNER = `
 import json, math, io, contextlib, traceback
 scope = {}
 class LimitedOutput(io.TextIOBase):
@@ -32,13 +28,30 @@ with contextlib.redirect_stdout(capture), contextlib.redirect_stderr(capture):
                 actual=scope['solve'](*case['args'])
                 results.append({'ok':bool(close(actual,case['expected'])), 'actual':repr(actual)[:800], 'expected':repr(case['expected'])[:800]})
             except Exception as ex:
-                results.append({'ok':False,'actual':str(ex)[:800], 'expected':repr(case['expected'])[:800]})
+                results.append({'ok':False,'actual':str(ex)[:800],'expected':repr(case['expected'])[:800]})
     except BaseException:
         error=traceback.format_exc(limit=4)
 json.dumps({'output':capture.value,'results':results,'error':error}, ensure_ascii=False)
-`);
-    postMessage({ result: JSON.parse(result) });
+`;
+
+onmessage = async ({ data }) => {
+  const { id, source, tests } = data;
+  try {
+    if (!loadPromise) {
+      loadPromise = (async () => {
+        const py = await loadPyodide({ indexURL: '/runtime/' });
+        await py.loadPackage('numpy');
+        return py;
+      })();
+    }
+    const py = await loadPromise;
+    postMessage({ id, ready: true });
+    py.globals.set('source_text', source);
+    py.globals.set('test_text', JSON.stringify(tests || []));
+    const result = await py.runPythonAsync(RUNNER);
+    postMessage({ id, result: JSON.parse(result) });
   } catch (e) {
-    postMessage({ error: String(e) });
+    loadPromise = null;
+    postMessage({ id, error: String(e) });
   }
 };
