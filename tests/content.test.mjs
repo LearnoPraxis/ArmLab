@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { modules } from '../lessons.js';
-import { toleranceOf } from '../logic.js';
+import { modules, projects, roadmap } from '../lessons.js';
+import { toleranceOf, buildCards } from '../logic.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const byId = new Map(modules.map((m) => [m.id, m]));
@@ -95,4 +95,34 @@ test('每课都有 3 条非空且互不重复的“我能”自评', () => {
     }
   }
   assert.equal(lessons, 24);
+});
+
+test('思考卡片共 51 张：27 处“停下来想一想”+ 24 节课末自测，ID 唯一', () => {
+  const cards = buildCards(modules);
+  const asks = cards.filter((c) => c.kind === 'ask');
+  const cases = cards.filter((c) => c.kind === 'case');
+  assert.equal(asks.length, 27);
+  assert.equal(cases.length, 24);
+  assert.equal(cards.length, 51);
+  assert.equal(new Set(cards.map((c) => c.id)).size, 51);
+  for (const card of cards) {
+    assert.ok(card.front.trim() && card.back.trim() && card.source.trim(), card.id);
+    assert.match(card.id, /^[A-Za-z0-9_-]{1,180}$/);
+  }
+});
+
+test('4 个项目都有 6 个模板字段与 4 条自检；8 周交接单字段完整', () => {
+  assert.equal(projects.length, 4);
+  for (const p of projects) {
+    assert.ok(Array.isArray(p.template) && p.template.length === 6, p.title);
+    assert.ok(p.template.every((f) => f.label && f.hint), p.title);
+    assert.ok(Array.isArray(p.rubric) && p.rubric.length === 4, p.title);
+    assert.ok(p.rubric.every((r) => r.trim().length >= 8), p.title);
+  }
+  assert.equal(roadmap.length, 8);
+  roadmap.forEach((w, i) => {
+    assert.equal(w.week, i + 1);
+    assert.ok(w.title && w.inside && w.outside, `week ${w.week}`);
+    assert.ok(Array.isArray(w.check) && w.check.length === 3, `week ${w.week}`);
+  });
 });

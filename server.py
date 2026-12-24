@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parent
 TOKEN = secrets.token_urlsafe(32)
 LOCK = threading.Lock()
 DB = ROOT / '.local' / 'progress.sqlite3'
-EMPTY = {'attempts': [], 'notes': {}, 'bookmarks': {}, 'projects': {}, 'code': {}, 'labs': {}, 'lessons': {}, 'suspended': {}, 'diagnosis': {}, 'recall': {}, 'lablogs': {}, 'settings': {}}
+EMPTY = {'attempts': [], 'notes': {}, 'bookmarks': {}, 'projects': {}, 'code': {}, 'labs': {}, 'lessons': {}, 'suspended': {}, 'diagnosis': {}, 'recall': {}, 'lablogs': {}, 'cards': {}, 'rubric': {}, 'settings': {}}
 FILES = ['fundamentals', 'motion', 'sensing', 'research']
 
 
@@ -101,6 +101,17 @@ def check_state(state):
                 if (not isinstance(marks, list) or not all(type(x) is int and 0 <= x <= 2 for x in marks)
                         or len(set(marks)) != len(marks)):
                     raise ValueError('自评记录格式不正确')
+            if k == 'cards':
+                rec = val.get('value')
+                if (not isinstance(rec, dict) or set(rec) != {'known', 'due', 'streak'}
+                        or type(rec.get('known')) is not bool
+                        or type(rec.get('due')) not in (int, float) or not math.isfinite(rec['due'])
+                        or not 0 <= rec['due'] <= 8640000000000000
+                        or type(rec.get('streak')) is not int or not 0 <= rec['streak'] <= 5):
+                    raise ValueError('卡片记录格式不正确')
+            if k == 'rubric' and (not isinstance(val.get('value'), list)
+                                  or any(type(x) is not int or not 0 <= x <= 9 for x in val['value'])):
+                raise ValueError('项目自检格式不正确')
             if k == 'lablogs':
                 rows = val.get('value')
                 if not isinstance(rows, list) or len(rows) > 300:

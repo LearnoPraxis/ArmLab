@@ -11,6 +11,9 @@ import {
   nextLesson,
   dailyPlan,
   nextStamp,
+  buildCards,
+  gradeCard,
+  dueCards,
 } from '../logic.js';
 
 const NOW = new Date('2026-12-24T10:00:00Z').getTime();
@@ -147,4 +150,63 @@ test('nextStamp 保证同一键的写入时间戳严格递增', () => {
   assert.equal(nextStamp(1000, 1000), 1001);
   assert.equal(nextStamp(1000, 999), 1001);
   assert.equal(nextStamp(1001, 1000), 1002);
+});
+
+test('思考卡片：从课程构建 27+24 张、判分间隔 1/3/7/14/30 天、到期筛选', () => {
+  const modules = [
+    {
+      id: 'math',
+      name: '数学',
+      lessons: [
+        {
+          title: '课一',
+          sections: [
+            { heading: '节一', blocks: [{ ask: '问题甲？', explain: '解释甲' }, { formula: 'x = 1' }] },
+            { heading: '节二', blocks: [{ ask: '问题乙？', explain: '解释乙' }] },
+          ],
+          question: '课末问题？',
+          answer: '课末答案',
+        },
+        { title: '课二', sections: [{ heading: '节一', blocks: ['文字'] }] },
+      ],
+    },
+  ];
+  const cards = buildCards(modules);
+  assert.deepEqual(cards.map((c) => c.id), ['ask-math-0-0-0', 'ask-math-0-1-0', 'case-math-0']);
+  assert.equal(cards[0].front, '问题甲？');
+  assert.equal(cards[0].back, '解释甲');
+  assert.equal(cards[2].kind, 'case');
+  assert.ok(cards[0].source.includes('第 1 节《课一》'));
+  const now = 1000000;
+  const first = gradeCard(undefined, true, now);
+  assert.equal(first.streak, 1);
+  assert.equal(first.due, now + 86400000);
+  const second = gradeCard(first, true, now);
+  assert.equal(second.streak, 2);
+  assert.equal(second.due, now + 3 * 86400000);
+  let rec = second;
+  for (const days of [7, 14, 30, 30]) {
+    rec = gradeCard(rec, true, now);
+  }
+  assert.equal(rec.streak, 5);
+  assert.equal(rec.due, now + 30 * 86400000);
+  const failed = gradeCard(rec, false, now);
+  assert.deepEqual(failed, { known: false, due: now + 600000, streak: 0 });
+  const records = {
+    [cards[0].id]: { value: { known: true, due: now + 1000, streak: 1 }, ts: 1 },
+    [cards[1].id]: { value: { known: false, due: now - 1, streak: 0 }, ts: 1 },
+  };
+  assert.deepEqual(dueCards(cards, records, now).map((c) => c.id), ['ask-math-0-1-0', 'case-math-0']);
+});
+
+test('dailyPlan 在有到期卡片时插入卡片任务，顺序在题目复习之后、课程之前', () => {
+  const modules = [{ id: 'math', name: '数学', lessons: [{ title: 'm0' }, { title: 'm1' }, { title: 'm2' }] }];
+  const questions = [{ id: 'q1', module: 'math', tag: 'a' }];
+  const state = {
+    attempts: [{ qid: 'q1', time: PAST, due: PAST, correct: false, hinted: false, revealed: false }],
+    lessons: {}, labs: {}, suspended: {}, projects: {},
+  };
+  const plan = dailyPlan({ modules, questions, coding: [], projects: [], state, labNames: [], dueCards: 3, minutes: 60, now: NOW });
+  assert.deepEqual(plan.tasks.map((t) => t.kind), ['review', 'cards', 'lesson']);
+  assert.equal(plan.tasks[1].href, '#review/cards');
 });

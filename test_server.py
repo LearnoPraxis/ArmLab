@@ -132,6 +132,8 @@ class ServerRegressionTests(unittest.TestCase):
                                     ('recall', 'lesson-math-0', [0, 2]),
                                     ('lablogs', 'lab-0', [{'at': '2026-12-24T10:00:00Z', 'tag': 'ψ=0° α=0° β=0°',
                                                            'vals': [['末端 X / mm', '580.0'], ['距目标 / mm', '0.0']]}]),
+                                    ('cards', 'case-math-0', {'known': True, 'due': 1766500000000, 'streak': 1}),
+                                    ('rubric', 'project-0', [0, 2]),
                                     ('projects', 'project01', [0, 2]), ('settings', 'minutes', 30)]:
             state[section][key] = {'value': value, 'ts': 100}
         return state
@@ -451,6 +453,25 @@ class ServerRegressionTests(unittest.TestCase):
                 bad['lablogs'] = {'lab-0': {'value': bad_value, 'ts': 5}}
                 self.assert_rejected_state(bad)
 
+    def test_cards_and_rubric_validated(self):
+        state = self.empty_state()
+        state['cards'] = {'ask-math-0-0-1': {'value': {'known': False, 'due': 1766500000000, 'streak': 0}, 'ts': 5}}
+        saved = self.post('/api/save', {'state': state})['state']
+        self.assertEqual(saved['cards'], state['cards'])
+        for bad_value in [None, [], 'x', {}, {'known': True, 'due': 1}, {'known': 1, 'due': 1, 'streak': 0},
+                          {'known': True, 'due': True, 'streak': 0}, {'known': True, 'due': -1, 'streak': 0},
+                          {'known': True, 'due': float('inf'), 'streak': 0}, {'known': True, 'due': 1, 'streak': 6},
+                          {'known': True, 'due': 1, 'streak': True}, {'known': True, 'due': 1, 'streak': 0, 'x': 1}]:
+            with self.subTest(cards=bad_value):
+                bad = self.empty_state()
+                bad['cards'] = {'ask-math-0-0-1': {'value': bad_value, 'ts': 5}}
+                self.assert_rejected_state(bad)
+        for bad_value in [None, 1, 'abc', [10], [-1], [True], ['1']]:
+            with self.subTest(rubric=bad_value):
+                bad = self.empty_state()
+                bad['rubric'] = {'project-0': {'value': bad_value, 'ts': 5}}
+                self.assert_rejected_state(bad)
+
     def test_exit_backup_written_and_pruned(self):
         directory = self.root / 'backups'
         directory.mkdir(exist_ok=True)
@@ -470,7 +491,7 @@ class ServerRegressionTests(unittest.TestCase):
 
     def test_legacy_backup_missing_new_sections_is_upgraded(self):
         legacy = self.full_state()
-        for key in ['lessons', 'suspended', 'diagnosis', 'recall', 'lablogs']:
+        for key in ['lessons', 'suspended', 'diagnosis', 'recall', 'lablogs', 'cards', 'rubric']:
             del legacy[key]
         saved = self.post('/api/save', {'state': legacy})
         self.assertEqual(saved['state']['lessons'], {})
@@ -478,6 +499,8 @@ class ServerRegressionTests(unittest.TestCase):
         self.assertEqual(saved['state']['diagnosis'], {})
         self.assertEqual(saved['state']['recall'], {})
         self.assertEqual(saved['state']['lablogs'], {})
+        self.assertEqual(saved['state']['cards'], {})
+        self.assertEqual(saved['state']['rubric'], {})
         self.assertEqual(saved['state']['notes'], legacy['notes'])
         self.assertEqual(saved['state']['attempts'], legacy['attempts'])
 

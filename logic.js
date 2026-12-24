@@ -34,6 +34,58 @@ export function nextStamp(previous, now = Date.now()) {
 
 const DAY = 86400000;
 
+export function buildCards(modules) {
+  const cards = [];
+  for (const m of modules || []) {
+    (m.lessons || []).forEach((l, li) => {
+      (l.sections || []).forEach((s, si) => {
+        (s.blocks || []).forEach((b, bi) => {
+          if (b && b.ask && b.explain) {
+            cards.push({
+              id: `ask-${m.id}-${li}-${si}-${bi}`,
+              kind: 'ask',
+              front: b.ask,
+              back: b.explain,
+              source: `${m.name} · 第 ${li + 1} 节《${l.title}》 · 第 ${si + 1} 小节「${s.heading}」`,
+            });
+          }
+        });
+      });
+      if (l.question && l.answer) {
+        cards.push({
+          id: `case-${m.id}-${li}`,
+          kind: 'case',
+          front: l.question,
+          back: l.answer,
+          source: `${m.name} · 第 ${li + 1} 节《${l.title}》 · 课末自测`,
+        });
+      }
+    });
+  }
+  return cards;
+}
+
+export const CARD_INTERVALS = [1, 3, 7, 14, 30];
+
+export function gradeCard(previous, known, now = Date.now()) {
+  const prevStreak = previous && Number.isInteger(previous.streak) ? previous.streak : 0;
+  if (known) {
+    const streak = Math.min(prevStreak + 1, CARD_INTERVALS.length);
+    const days = CARD_INTERVALS[Math.min(streak - 1, CARD_INTERVALS.length - 1)];
+    return { known: true, due: now + days * DAY, streak };
+  }
+  return { known: false, due: now + 10 * 60 * 1000, streak: 0 };
+}
+
+export function dueCards(cards, records, now = Date.now()) {
+  const due = [];
+  for (const card of cards || []) {
+    const rec = records?.[card.id]?.value;
+    if (!rec || typeof rec.due !== 'number' || rec.due <= now) due.push(card);
+  }
+  return due;
+}
+
 export function tagSummary(questions, attempts, now = Date.now(), suspended = () => false) {
   const byId = new Map();
   const groups = new Map();
@@ -95,7 +147,7 @@ export function nextLesson(modules, lessonsState = {}) {
 
 // 今日队列：到期复习 → 下一节未读课 → 未完成实验 → 未通过编程题 → 项目下一步。
 // 按每日建议时长截断（至少 2 项，最多 4 项）。
-export function dailyPlan({ modules, questions, coding = [], projects = [], state, labNames = [], minutes = 45, now = Date.now() }) {
+export function dailyPlan({ modules, questions, coding = [], projects = [], state, labNames = [], dueCards: cardCount = 0, minutes = 45, now = Date.now() }) {
   const attempts = state?.attempts || [];
   const suspended = (id) => !!state?.suspended?.[id]?.value;
   const candidates = [];
@@ -109,6 +161,16 @@ export function dailyPlan({ modules, questions, coding = [], projects = [], stat
       minutes: Math.min(15, Math.max(3, review.length * 2)),
       href: '#review',
       ids: review.slice(0, 10).map((q) => q.id),
+    });
+  }
+
+  if (cardCount > 0) {
+    candidates.push({
+      kind: 'cards',
+      label: `复习 ${cardCount} 张思考卡片`,
+      detail: '先合上解析自答，再翻转核对',
+      minutes: Math.min(10, Math.max(4, cardCount * 2)),
+      href: '#review/cards',
     });
   }
 

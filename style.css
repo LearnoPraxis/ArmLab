@@ -1844,3 +1844,67 @@ th {
   font-weight: 700;
   vertical-align: 1px;
 }
+
+.ask-predict {
+  display: block;
+  margin: 10px 0 6px;
+  font-size: 12px;
+  color: #425470;
+}
+.ask-predict textarea,
+.report-field textarea {
+  width: 100%;
+  margin-top: 6px;
+  padding: 9px 11px;
+  border: 1px solid #d7e0ee;
+  border-radius: 9px;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.7;
+  background: #fbfcff;
+  resize: vertical;
+}
+.ask-compare {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+  margin-top: 10px;
+  padding: 12px 14px;
+  border: 1px solid #dce6f5;
+  border-radius: 10px;
+  background: #f6f9ff;
+  font-size: 13px;
+  line-height: 1.8;
+}
+.ask-compare b {
+  color: #315baa;
+}
+.ask-compare p {
+  margin: 4px 0 0;
+}
+
+.report-field {
+  display: block;
+  margin: 13px 0 4px;
+}
+.report-field b {
+  display: block;
+  font-size: 13px;
+  color: #1e2e46;
+}
+.report-field small {
+  display: block;
+  margin-top: 2px;
+}
+.roadmap-week {
+  font-size: 13px;
+  line-height: 1.9;
+  padding: 4px 2px 6px;
+}
+.roadmap-week ul {
+  margin: 6px 0 4px 18px;
+  padding: 0;
+}
+.card-review {
+  max-width: 760px;
+}
