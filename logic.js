@@ -43,6 +43,7 @@ export function buildCards(modules) {
           if (b && b.ask && b.explain) {
             cards.push({
               id: `ask-${m.id}-${li}-${si}-${bi}`,
+              lessonKey: lessonKey(m.id, li),
               kind: 'ask',
               front: b.ask,
               back: b.explain,
@@ -54,6 +55,7 @@ export function buildCards(modules) {
       if (l.question && l.answer) {
         cards.push({
           id: `case-${m.id}-${li}`,
+          lessonKey: lessonKey(m.id, li),
           kind: 'case',
           front: l.question,
           back: l.answer,
@@ -77,13 +79,21 @@ export function gradeCard(previous, known, now = Date.now()) {
   return { known: false, due: now + 10 * 60 * 1000, streak: 0 };
 }
 
-export function dueCards(cards, records, now = Date.now()) {
+export const CARD_BATCH = 5;
+
+export function dueCards(cards, state, now = Date.now()) {
   const due = [];
-  for (const card of cards || []) {
-    const rec = records?.[card.id]?.value;
-    if (!rec || typeof rec.due !== 'number' || rec.due <= now) due.push(card);
+  const fresh = [];
+  for (const card of cards) {
+    const record = state.cards?.[card.id]?.value;
+    if (record) {
+      if (record.due <= now) due.push(card);
+    } else if (state.lessons?.[card.lessonKey]?.value) {
+      fresh.push(card);
+    }
   }
-  return due;
+  due.sort((a, b) => state.cards[a.id].value.due - state.cards[b.id].value.due);
+  return due.concat(fresh);
 }
 
 export function tagSummary(questions, attempts, now = Date.now(), suspended = () => false) {
@@ -165,11 +175,12 @@ export function dailyPlan({ modules, questions, coding = [], projects = [], stat
   }
 
   if (cardCount > 0) {
+    const batch = Math.min(cardCount, CARD_BATCH);
     candidates.push({
       kind: 'cards',
-      label: `复习 ${cardCount} 张思考卡片`,
-      detail: '先合上解析自答，再翻转核对',
-      minutes: Math.min(10, Math.max(4, cardCount * 2)),
+      label: `复习 ${batch} 张思考卡片`,
+      detail: cardCount > batch ? `共 ${cardCount} 张待复习，先做一轮` : '先合上解析自答，再翻转核对',
+      minutes: batch * 2,
       href: '#review/cards',
     });
   }

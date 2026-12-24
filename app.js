@@ -12,6 +12,7 @@ import {
   dailyPlan,
   nextStamp,
   buildCards,
+  CARD_BATCH,
   gradeCard,
   dueCards,
 } from './logic.js';
@@ -176,7 +177,7 @@ function renderHome() {
     ).length;
   const next = nextLesson(modules, state.lessons || {});
   const review = questions.filter(due).length,
-    dueCardCount = dueCards(cardsData, state.cards).length,
+    dueCardCount = dueCards(cardsData, state).length,
     plan = dailyPlan({
       modules,
       questions,
@@ -216,7 +217,7 @@ function currentPlan() {
     projects,
     state,
     labNames,
-    dueCards: dueCards(cardsData, state.cards).length,
+    dueCards: dueCards(cardsData, state).length,
     minutes: val('settings', 'minutes', 45),
   });
 }
@@ -328,7 +329,7 @@ function bindReading(root) {
         run.textContent = '运行示例';
         stopExample = null;
       };
-      stopExample = runPython(input.value, [], output, finish);
+      stopExample = runExample(input.value, [], output, finish);
     };
   }
   for (const block of root.querySelectorAll('[data-ask-block]')) {
@@ -768,68 +769,51 @@ function renderLabs(n = 0) {
     },
   );
 }
-let pyWorker = null,
-  pyCurrent = null,
-  pyRunSeq = 0;
+// 实操提交和回看课程可以同时运行，停止其中一项不能销毁另一项的解释器。
+const runExample = pythonRunner();
+const runChallenge = pythonRunner();
 
-function resetPyWorker() {
-  pyCurrent = null;
-  if (pyWorker) {
-    pyWorker.terminate();
-    pyWorker = null;
-  }
-}
-
-function ensurePyWorker() {
-  if (pyWorker) return pyWorker;
-  const worker = new Worker('/worker.js');
-  worker.onmessage = ({ data }) => {
-    const run = pyCurrent;
-    if (!run || data.id !== run.id) return;
-    if (data.ready) return run.ready();
-    if (data.error) return run.finish('解释器出错：' + data.error, null, true);
-    const r = data.result;
-    run.finish(r.error || r.output || '运行完成，无打印输出。', r);
+function pythonRunner() {
+  let worker = null;
+  let sequence = 0;
+  return (source, tests, output, onFinish) => {
+    const id = ++sequence;
+    const fresh = !worker;
+    worker ??= new Worker('/worker.js');
+    let done = false;
+    let timer;
+    function finish(message, result = null, terminate = false) {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      worker.onmessage = worker.onerror = null;
+      if (terminate) {
+        worker.terminate();
+        worker = null;
+      }
+      output.textContent = message;
+      onFinish(result);
+    }
+    function running() {
+      clearTimeout(timer);
+      output.textContent = '正在运行…';
+      timer = setTimeout(() => finish('运行超过 10 秒，已中止。请检查循环条件与数据规模。', null, true), 10000);
+    }
+    worker.onmessage = ({ data }) => {
+      if (data.id !== id) return;
+      if (data.ready) return running();
+      if (data.error) return finish('解释器出错：' + data.error, null, true);
+      const r = data.result;
+      finish(r.error || r.output || '运行完成，无打印输出。', r);
+    };
+    worker.onerror = (e) => finish('解释器出错：' + (e.message || '未知错误'), null, true);
+    if (fresh) {
+      output.textContent = '正在加载本地 Python 和 NumPy…';
+      timer = setTimeout(() => finish('初始化超过 60 秒，请检查 runtime 目录是否完整。', null, true), 60000);
+    } else running();
+    worker.postMessage({ id, source, tests });
+    return () => finish('运行已停止；编辑内容保留。', null, true);
   };
-  worker.onerror = (e) => {
-    const run = pyCurrent;
-    if (run) run.finish('解释器出错：' + (e.message || '未知错误'), null, true);
-    else resetPyWorker();
-  };
-  pyWorker = worker;
-  return worker;
-}
-
-function runPython(source, tests, output, onFinish) {
-  const fresh = !pyWorker;
-  const worker = ensurePyWorker();
-  const id = ++pyRunSeq;
-  const RUN_TIMEOUT = '运行超过 10 秒，已中止。请检查循环条件与数据规模。';
-  const run = { id, done: false };
-  let timer = null;
-  const arm = (ms, message) => {
-    clearTimeout(timer);
-    timer = setTimeout(() => run.finish(message, null, true), ms);
-  };
-  run.ready = () => {
-    output.textContent = '正在运行…';
-    arm(10000, RUN_TIMEOUT);
-  };
-  run.finish = (message, result, killed = false) => {
-    if (run.done) return;
-    run.done = true;
-    clearTimeout(timer);
-    if (pyCurrent === run) pyCurrent = null;
-    if (killed) resetPyWorker();
-    output.textContent = message;
-    onFinish(result);
-  };
-  pyCurrent = run;
-  output.textContent = fresh ? '正在加载本地 Python 和 NumPy…（仅首次需要，约几秒）' : '正在运行…';
-  if (fresh) arm(60000, '初始化超过 60 秒，请检查 runtime 目录是否完整。');
-  else arm(10000, RUN_TIMEOUT);
-  worker.postMessage({ id, source, tests });
-  return () => run.finish('运行已停止；编辑内容保留。', null, true);
 }
 function diagnoseRecord(item) {
   const rec = state.diagnosis?.[item.id]?.value;
@@ -843,7 +827,7 @@ function renderDiagnose(id) {
         '数据诊断',
         '一段现象加一小张数据表：先判断误差最可能来自哪里、第一步该验证什么，再看解析。',
       ) +
-      `<div class="help-note">这里训练的是排查顺序。每题两步：选出最可能的原因，再选出第一步验证动作。答完可以原地重做，记录只进本页，不进入题库的间隔复习。</div>` +
+      `<div class="help-note">这里训练的是排查顺序。每题两步：区分已观察到的事实和待检验的解释，再选第一步验证动作。答完可以原地重做，记录只进本页，不进入题库的间隔复习。</div>` +
       (items.length
         ? items
             .map((d) => {
@@ -882,9 +866,9 @@ function renderDiagnose(id) {
       `<a href="#diagnose" class="text-button">返回诊断列表 ${icon('arrow-up-right')}</a>`,
     ) +
     `<article class="panel" style="max-width:880px"><h2>${E(item.title)}</h2><p class="lead" style="white-space:pre-wrap">${E(item.scenario)}</p>${table}
-    <h3>第 1 步 · 最可能的原因</h3><div class="choices">${item.causeOptions.map((t, i) => option('cause', t, i)).join('')}</div>
-    <h3>第 2 步 · 第一步验证动作</h3><div class="choices">${item.checkOptions.map((t, i) => option('check', t, i)).join('')}</div>
-    ${rec ? `<p class="muted">上次记录：原因 ${String.fromCharCode(65 + rec.cause)}、验证 ${String.fromCharCode(65 + rec.check)}，${rec.ok ? '判断正确' : '判断有误'}。可以原地重做。</p>` : ''}
+    <h3>第 1 步 · 优先排查的问题</h3><div class="choices">${item.causeOptions.map((t, i) => option('cause', t, i)).join('')}</div>
+    <h3>第 2 步 · 先怎样验证</h3><div class="choices">${item.checkOptions.map((t, i) => option('check', t, i)).join('')}</div>
+    ${rec ? `<p class="muted">上次记录：${rec.ok ? '判断正确' : '判断有误'}。可以原地重做。</p>` : ''}
     <div class="question-actions"><button id="diag-submit" class="primary">验证我的判断 ${icon('arrow-right')}</button></div><div id="diag-feedback" role="status"></div></article>`;
   const marks = (kind, sel) =>
     document.querySelectorAll(`[data-${kind}]`).forEach((b) => {
@@ -908,7 +892,7 @@ function renderDiagnose(id) {
       }),
   );
   $('#diag-submit').onclick = () => {
-    if (cause === null || check === null) return toast('请先选出最可能的原因和第一步验证动作');
+    if (cause === null || check === null) return toast('请先选出优先排查的问题和第一步验证动作');
     const causeOk = cause === item.cause;
     const checkOk = check === item.check;
     const ok = causeOk && checkOk;
@@ -919,13 +903,13 @@ function renderDiagnose(id) {
     const verdict = ok
       ? '判断正确'
       : causeOk
-        ? '原因判断正确，但第一步验证动作还需要再想'
+        ? '排查方向正确，但第一步验证动作还需要再想'
         : checkOk
-          ? '验证动作选对了，但原因判断还需要再想'
+          ? '验证动作选对了，但排查方向还需要再想'
           : '两个判断都需要重新推敲';
     $('#diag-feedback').innerHTML = `<div class="feedback ${ok ? '' : 'error'}">
       <strong>${verdict}</strong>
-      <p><b>最可能的原因：</b>${String.fromCharCode(65 + item.cause)} · ${E(item.causeOptions[item.cause])}</p>
+      <p><b>优先排查：</b>${String.fromCharCode(65 + item.cause)} · ${E(item.causeOptions[item.cause])}</p>
       <p><b>第一步验证：</b>${String.fromCharCode(65 + item.check)} · ${E(item.checkOptions[item.check])}</p>
       <h3>判断依据</h3><p>${E(item.why)}</p>
       ${
@@ -994,7 +978,7 @@ function renderCode(id) {
     $('#test-results').textContent = '';
     $('#run-code').disabled = $('#test-code').disabled = true;
     $('#stop-code').disabled = false;
-    stopCode = runPython(source, test ? c.tests : [], $('#output'), (r) => {
+    stopCode = runChallenge(source, test ? c.tests : [], $('#output'), (r) => {
       stopCode = null;
       $('#run-code').disabled = $('#test-code').disabled = false;
       $('#stop-code').disabled = true;
@@ -1058,7 +1042,7 @@ function renderProjects(n) {
     $('#main').innerHTML =
       head('综合实践项目', '把分散的技能连接起来。每个项目都留下可检查的研究产物。') +
       `<div class="project-grid">${projects.map((p, i) => `<article class="project-card"><div class="flex space-between"><span class="pill">${p.type}</span>${icon(p.icon)}</div><h3>${p.title}</h3><p>${p.goal}</p><div class="progress"><b style="width:${(val('projects', i, []).length / p.steps.length) * 100}%"></b></div><div class="module-foot"><span>${p.time} · ${val('projects', i, []).length}/${p.steps.length} 步</span><a href="#projects/${i}">打开项目 ${icon('arrow-right')}</a></div></article>`).join('')}</div><div class="help-note">项目步骤由你自行确认，进度不代表专家评审通过。完成后对照自检清单和交付物检查，必要时请导师或同学审阅。</div>` +
-      `<div class="panel" style="margin-top:22px"><h3>外部任务交接单 · 8 周路线</h3><p class="muted">工具负责把概念、约定和排查顺序练熟；下面这些必须在工具外真实动手。每周列出：工具内做什么、工具外做什么、三个验收问题。</p>${roadmap.map((w) => `<details class="outline"><summary>第 ${w.week} 周 · ${E(w.title)}</summary><div class="roadmap-week"><p><b>工具内</b>：${E(w.inside)}</p><p><b>工具外</b>：${E(w.outside)}</p><ul>${w.check.map((c) => `<li>${E(c)}</li>`).join('')}</ul></div></details>`).join('')}</div>`;
+      `<div class="panel" style="margin-top:22px"><h3>外部任务交接单 · 8 周路线</h3><p class="muted">每天 30–60 分钟，可按自己的进度延长。先在工具内做完小练习并核对结果；有数据和环境后再选做拓展。下列算例为教学数据，不需要连接机械臂。</p>${roadmap.map((w) => `<details class="outline"><summary>第 ${w.week} 周 · ${E(w.title)}</summary><div class="roadmap-week"><p><b>工具内</b>：${E(w.inside)}</p><p><b>动手验证</b>：${E(w.practice)}</p><p><b>工具外选做</b>：${E(w.outside)}</p><b>自检</b><ul>${w.check.map((c) => `<li>${E(c)}</li>`).join('')}</ul></div></details>`).join('')}</div>`;
     return;
   }
   n = +n;
@@ -1142,20 +1126,20 @@ function renderReview(mode = 'due') {
           .join('')
       : empty('还没有笔记', '在课程、练习题或项目中写下你的理解。');
   } else if (mode === 'cards') {
-    $('#main').innerHTML += `<div class="help-note">合上解析，先在心里或纸上回答，再翻转自评。选“想起来了”按 1、3、7、14、30 天安排下次复习；选“还没想起来”的卡片 10 分钟后会再次到期。卡片来自 27 处“停下来想一想”与 24 节课末自测，共 ${cardsData.length} 张。</div><div id="card-area"></div>`;
+    $('#main').innerHTML += `<div class="help-note">读到课末或点击“练习本节”后解锁本课新卡。每轮最多 ${CARD_BATCH} 张，优先复习已到期的旧卡。先自答，再翻转核对。选“想起来了”按 1、3、7、14、30 天安排下次复习；选“还没想起来”的卡片 10 分钟后会再次到期。卡片来自 27 处“停下来想一想”与 24 节课末自测，共 ${cardsData.length} 张。</div><div id="card-area"></div>`;
     const area = $('#card-area');
-    let queue = dueCards(cardsData, state.cards, Date.now()).slice(0, 20);
+    let queue = dueCards(cardsData, state).slice(0, CARD_BATCH);
     let idx = 0,
       flipped = false,
       doneCount = 0;
     function showCard() {
       if (idx >= queue.length) {
-        const remain = dueCards(cardsData, state.cards, Date.now()).length;
-        area.innerHTML = `<div class="panel"><h3>${doneCount ? '本轮卡片复习完成' : '思考卡片'}</h3><p class="muted">${doneCount ? `共核对 ${doneCount} 张。` : ''}${remain ? `还有 ${remain} 张到期卡片待复习。` : '当前没有到期的卡片，读课时的“停下来想一想”和课末自测会在这里再次出现。'}</p><div class="flex">${remain ? '<button class="primary" id="card-more">再抽一轮</button>' : ''}<a class="secondary" href="#review">回到题目复习</a></div></div>`;
+        const remain = dueCards(cardsData, state).length;
+        area.innerHTML = `<div class="panel"><h3>${doneCount ? '本轮卡片复习完成' : '思考卡片'}</h3><p class="muted">${doneCount ? `共核对 ${doneCount} 张。` : ''}${remain ? `还有 ${remain} 张卡片待复习。` : '当前没有待复习卡片。读完一节课后，本课的思考题和自测题会出现在这里。'}</p><div class="flex">${remain ? '<button class="primary" id="card-more">再抽一轮</button>' : ''}<a class="secondary" href="#review">回到题目复习</a></div></div>`;
         const more = $('#card-more');
         if (more)
           more.onclick = () => {
-            queue = dueCards(cardsData, state.cards, Date.now()).slice(0, 20);
+            queue = dueCards(cardsData, state).slice(0, CARD_BATCH);
             idx = 0;
             flipped = false;
             doneCount = 0;

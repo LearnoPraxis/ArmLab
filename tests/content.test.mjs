@@ -51,6 +51,31 @@ test('选择题正确项分布均匀，四选项题占比稳定', () => {
   assert.deepEqual(counts, { 0: 37, 1: 37, 2: 37, 3: 37 });
 });
 
+test('改错题覆盖四元数取反、伸直转肩和最近秩 P95 的边界', () => {
+  const coding = JSON.parse(readFileSync(join(root, 'coding.json'), 'utf8'));
+  const rotation = coding.find((q) => q.id === 'debug02');
+  const { args: [a, b], expected } = rotation.tests[0];
+  const dot = a.reduce((sum, x, i) => sum + x * b[i], 0);
+  assert.equal(dot, -1);
+  assert.equal(expected, 0);
+  assert.ok(rotation.q.includes(`${2 * Math.acos(dot) * 180 / Math.PI}°`));
+
+  const arm = coding.find((q) => q.id === 'debug03');
+  const straight = arm.tests.find(({ args: [, , shoulder, elbow] }) => shoulder === Math.PI / 2 && elbow === 0);
+  const [upper, lower] = straight.args;
+  assert.deepEqual(straight.expected, [0, upper + lower]);
+  assert.ok(arm.check.includes(`(${lower},${upper})`));
+
+  const p95 = coding.find((q) => q.id === 'debug07');
+  for (const n of [20, 40]) {
+    const { args: [xs], expected } = p95.tests.find(({ args: [values] }) => values.length === n);
+    const rank = n * 19 / 20;
+    const sorted = [...xs].sort((x, y) => x - y);
+    assert.equal(expected, sorted[rank - 1]);
+    assert.notEqual(expected, sorted[rank]);
+  }
+});
+
 test('数据诊断题 8 道，两步选项与课程小节引用均合法', () => {
   const items = JSON.parse(readFileSync(join(root, 'diagnosis.json'), 'utf8'));
   assert.equal(items.length, 8);
@@ -75,12 +100,20 @@ test('数据诊断题 8 道，两步选项与课程小节引用均合法', () =>
       assert.ok(options.every((o) => typeof o === 'string' && o.trim().length > 0), item.id);
       assert.ok(Number.isInteger(item[prefix]) && item[prefix] >= 0 && item[prefix] < count, item.id);
     }
-    if (item.data) {
-      assert.ok(Array.isArray(item.data.head) && item.data.head.length >= 2, item.id);
-      assert.ok(Array.isArray(item.data.rows) && item.data.rows.length >= 1, item.id);
-      for (const row of item.data.rows) assert.equal(row.length, item.data.head.length, item.id);
-    }
+    assert.ok(Array.isArray(item.data.head) && item.data.head.length >= 2, item.id);
+    assert.ok(Array.isArray(item.data.rows) && item.data.rows.length >= 1, item.id);
+    for (const row of item.data.rows) assert.equal(row.length, item.data.head.length, item.id);
   }
+  for (const field of ['cause', 'check']) {
+    const counts = [0, 0, 0, 0];
+    for (const item of items) counts[item[field]]++;
+    assert.deepEqual(counts, [2, 2, 2, 2]);
+  }
+  assert.equal(new Set(items.map((d) => `${d.cause}-${d.check}`)).size, items.length);
+  const sync = items.find((d) => d.id === 'diag01');
+  for (const [, cam, imu] of sync.data.rows) assert.equal(Math.round(1000 * (cam - imu)), 40);
+  assert.match(sync.causeOptions[sync.cause], /时间轴/);
+  assert.match(sync.checkOptions[sync.check], /共同事件/);
 });
 
 test('每课都有 3 条非空且互不重复的“我能”自评', () => {
@@ -108,6 +141,8 @@ test('思考卡片共 51 张：27 处“停下来想一想”+ 24 节课末自�
   for (const card of cards) {
     assert.ok(card.front.trim() && card.back.trim() && card.source.trim(), card.id);
     assert.match(card.id, /^[A-Za-z0-9_-]{1,180}$/);
+    assert.doesNotMatch(card.front, /上例中|上述|上面的原函数|同样三个时刻|表中哪一格|若改成请求/);
+    assert.equal(card.lessonKey, card.id.replace(/^(ask|case)-(\w+)-(\d+).*$/, 'lesson-$2-$3'));
   }
 });
 
@@ -122,7 +157,7 @@ test('4 个项目都有 6 个模板字段与 4 条自检；8 周交接单字段�
   assert.equal(roadmap.length, 8);
   roadmap.forEach((w, i) => {
     assert.equal(w.week, i + 1);
-    assert.ok(w.title && w.inside && w.outside, `week ${w.week}`);
+    assert.ok(w.title && w.inside && w.practice && w.outside, `week ${w.week}`);
     assert.ok(Array.isArray(w.check) && w.check.length === 3, `week ${w.week}`);
   });
 });

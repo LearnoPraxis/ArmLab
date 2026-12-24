@@ -196,7 +196,12 @@ test('思考卡片：从课程构建 27+24 张、判分间隔 1/3/7/14/30 天、
     [cards[0].id]: { value: { known: true, due: now + 1000, streak: 1 }, ts: 1 },
     [cards[1].id]: { value: { known: false, due: now - 1, streak: 0 }, ts: 1 },
   };
-  assert.deepEqual(dueCards(cards, records, now).map((c) => c.id), ['ask-math-0-1-0', 'case-math-0']);
+  assert.deepEqual(dueCards(cards, {}, now), []);
+  const lessons = { 'lesson-math-0': { value: true } };
+  assert.deepEqual(dueCards(cards, { lessons }, now), cards);
+  assert.deepEqual(dueCards(cards, { cards: records }, now), [cards[1]]);
+  assert.deepEqual(dueCards(cards, { lessons, cards: records }, now), [cards[1], cards[2]]);
+  assert.deepEqual(dueCards(cards, { lessons, cards: records }, now + 1000), [cards[1], cards[0], cards[2]]);
 });
 
 test('dailyPlan 在有到期卡片时插入卡片任务，顺序在题目复习之后、课程之前', () => {
@@ -209,4 +214,7 @@ test('dailyPlan 在有到期卡片时插入卡片任务，顺序在题目复习�
   const plan = dailyPlan({ modules, questions, coding: [], projects: [], state, labNames: [], dueCards: 3, minutes: 60, now: NOW });
   assert.deepEqual(plan.tasks.map((t) => t.kind), ['review', 'cards', 'lesson']);
   assert.equal(plan.tasks[1].href, '#review/cards');
+  const backlog = dailyPlan({ modules, questions: [], state, dueCards: 51, now: NOW });
+  assert.equal(backlog.tasks[0].label, '复习 5 张思考卡片');
+  assert.equal(backlog.tasks[0].minutes, 10);
 });
