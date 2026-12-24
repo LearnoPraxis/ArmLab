@@ -50,3 +50,49 @@ test('选择题正确项分布均匀，四选项题占比稳定', () => {
   for (const q of loadQuestions()) if (q.choices) counts[q.answer]++;
   assert.deepEqual(counts, { 0: 37, 1: 37, 2: 37, 3: 37 });
 });
+
+test('数据诊断题 8 道，两步选项与课程小节引用均合法', () => {
+  const items = JSON.parse(readFileSync(join(root, 'diagnosis.json'), 'utf8'));
+  assert.equal(items.length, 8);
+  const ids = new Set();
+  for (const item of items) {
+    assert.match(item.id, /^diag\d{2}$/);
+    assert.ok(!ids.has(item.id));
+    ids.add(item.id);
+    const m = byId.get(item.module);
+    assert.ok(m, item.id);
+    const lesson = m.lessons[item.lesson];
+    assert.ok(lesson, item.id);
+    assert.ok(Number.isInteger(item.section) && item.section >= 0 && item.section < lesson.sections.length, item.id);
+    assert.ok(lesson.sections[item.section].heading.trim().length > 0, item.id);
+    for (const field of ['title', 'scenario', 'tag', 'why']) {
+      assert.equal(typeof item[field], 'string', item.id);
+      assert.ok(item[field].trim().length > 0, item.id);
+    }
+    for (const [prefix, count] of [['cause', 4], ['check', 4]]) {
+      const options = item[prefix + 'Options'];
+      assert.equal(options.length, count, item.id);
+      assert.ok(options.every((o) => typeof o === 'string' && o.trim().length > 0), item.id);
+      assert.ok(Number.isInteger(item[prefix]) && item[prefix] >= 0 && item[prefix] < count, item.id);
+    }
+    if (item.data) {
+      assert.ok(Array.isArray(item.data.head) && item.data.head.length >= 2, item.id);
+      assert.ok(Array.isArray(item.data.rows) && item.data.rows.length >= 1, item.id);
+      for (const row of item.data.rows) assert.equal(row.length, item.data.head.length, item.id);
+    }
+  }
+});
+
+test('每课都有 3 条非空且互不重复的“我能”自评', () => {
+  let lessons = 0;
+  for (const m of modules) {
+    for (const l of m.lessons) {
+      lessons++;
+      assert.ok(Array.isArray(l.can) && l.can.length === 3, `${m.id}/${l.title}`);
+      const texts = l.can.map((t) => t.trim());
+      assert.ok(texts.every((t) => t.length >= 10), `${m.id}/${l.title}`);
+      assert.equal(new Set(texts).size, 3, `${m.id}/${l.title}`);
+    }
+  }
+  assert.equal(lessons, 24);
+});

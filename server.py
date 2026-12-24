@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import secrets
 import re
+import signal
 import socket
 import sqlite3
 import threading
@@ -22,12 +23,35 @@ ROOT = Path(__file__).resolve().parent
 TOKEN = secrets.token_urlsafe(32)
 LOCK = threading.Lock()
 DB = ROOT / '.local' / 'progress.sqlite3'
-EMPTY = {'attempts': [], 'notes': {}, 'bookmarks': {}, 'projects': {}, 'code': {}, 'labs': {}, 'lessons': {}, 'suspended': {}, 'settings': {}}
+EMPTY = {'attempts': [], 'notes': {}, 'bookmarks': {}, 'projects': {}, 'code': {}, 'labs': {}, 'lessons': {}, 'suspended': {}, 'diagnosis': {}, 'recall': {}, 'lablogs': {}, 'settings': {}}
 FILES = ['fundamentals', 'motion', 'sensing', 'research']
 
 
 def load_json(name):
     return json.loads((ROOT / (name + '.json')).read_text('utf-8'))
+
+
+def write_backup():
+    """退出时把进度写入 backups/progress-时间.json，只保留最近 10 份。"""
+    try:
+        state, revision = get_state()
+        directory = ROOT / 'backups'
+        directory.mkdir(exist_ok=True)
+        stamp = datetime.datetime.now().strftime('%Y%m%d-%H%M%S')
+        target = directory / f'progress-{stamp}.json'
+        payload = {'app': 'ArmLab', 'version': 1, 'revision': revision, 'state': state}
+        tmp = target.with_suffix('.json.tmp')
+        tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), 'utf-8')
+        os.replace(tmp, target)
+        for old in sorted(directory.glob('progress-*.json'))[:-10]:
+            old.unlink()
+        return target
+    except Exception:
+        return None
+
+
+def _exit_on_signal(signum, frame):
+    raise KeyboardInterrupt
 
 
 def normalize_state(state):
@@ -72,6 +96,32 @@ def check_state(state):
                 raise ValueError('标记类型不正确')
             if k == 'projects' and (not isinstance(val.get('value'), list) or any(type(x) is not int or not 0 <= x < 20 for x in val['value'])):
                 raise ValueError('项目步骤格式不正确')
+            if k == 'recall':
+                marks = val.get('value')
+                if (not isinstance(marks, list) or not all(type(x) is int and 0 <= x <= 2 for x in marks)
+                        or len(set(marks)) != len(marks)):
+                    raise ValueError('自评记录格式不正确')
+            if k == 'lablogs':
+                rows = val.get('value')
+                if not isinstance(rows, list) or len(rows) > 300:
+                    raise ValueError('实验记录格式不正确')
+                for row in rows:
+                    if (not isinstance(row, dict) or set(row) != {'at', 'tag', 'vals'}
+                            or not isinstance(row.get('at'), str) or len(row['at']) > 40
+                            or not isinstance(row.get('tag'), str) or len(row['tag']) > 200
+                            or not isinstance(row.get('vals'), list) or len(row['vals']) > 30):
+                        raise ValueError('实验记录格式不正确')
+                    for pair in row['vals']:
+                        if (not isinstance(pair, list) or len(pair) != 2
+                                or not all(isinstance(x, str) and len(x) <= 200 for x in pair)):
+                            raise ValueError('实验记录格式不正确')
+            if k == 'diagnosis':
+                record = val.get('value')
+                if (not isinstance(record, dict) or set(record) != {'cause', 'check', 'ok'}
+                        or type(record.get('cause')) is not int or type(record.get('check')) is not int
+                        or not 0 <= record['cause'] <= 9 or not 0 <= record['check'] <= 9
+                        or type(record.get('ok')) is not bool):
+                    raise ValueError('诊断记录格式不正确')
             if k == 'settings' and (key not in ['minutes', 'timer'] or not isinstance(val.get('value'), (int, float)) or not 0 <= val['value'] <= 36000):
                 raise ValueError('设置格式不正确')
     return state
@@ -128,7 +178,7 @@ class Handler(SimpleHTTPRequestHandler):
         path = urllib.parse.urlsplit(self.path).path
         if path == '/api/bootstrap':
             state, revision = get_state()
-            return self.reply({'token': TOKEN, 'state': state, 'revision': revision, 'questions': sum([load_json(x) for x in FILES], []), 'coding': load_json('coding')})
+            return self.reply({'token': TOKEN, 'state': state, 'revision': revision, 'questions': sum([load_json(x) for x in FILES], []), 'coding': load_json('coding'), 'diagnosis': load_json('diagnosis')})
         if path == '/api/export':
             state, _ = get_state()
             return self.reply({'app': 'ArmLab', 'version': 1, 'state': state})
@@ -261,11 +311,18 @@ def main():
     if not args.no_browser:
         webbrowser.open(url)
     try:
+        signal.signal(signal.SIGTERM, _exit_on_signal)
+    except (ValueError, OSError, AttributeError):
+        pass
+    try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
         server.server_close()
+        saved = write_backup()
+        if saved:
+            print(f'已自动备份学习进度：{saved}（保留最近 10 份）', flush=True)
 
 
 if __name__ == '__main__':

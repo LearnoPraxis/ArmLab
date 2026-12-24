@@ -33,7 +33,7 @@ class ServerRegressionTests(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name) / 'ArmLab'
         self.root.mkdir()
-        for name in [*(name + '.json' for name in server.FILES), 'coding.json',
+        for name in [*(name + '.json' for name in server.FILES), 'coding.json', 'diagnosis.json',
                      'server.py', 'index.html', 'style.css']:
             shutil.copyfile(SOURCE / name, self.root / name)
         (self.root / 'runtime').mkdir()
@@ -128,6 +128,10 @@ class ServerRegressionTests(unittest.TestCase):
         for section, key, value in [('notes', 'math01', '中文笔记'), ('code', 'code01', 'print(1)'),
                                     ('bookmarks', 'math01', True), ('labs', 'lab01', False),
                                     ('lessons', 'lesson-math-0', True), ('suspended', 'math01', False),
+                                    ('diagnosis', 'diag01', {'cause': 1, 'check': 2, 'ok': True}),
+                                    ('recall', 'lesson-math-0', [0, 2]),
+                                    ('lablogs', 'lab-0', [{'at': '2026-12-24T10:00:00Z', 'tag': 'ψ=0° α=0° β=0°',
+                                                           'vals': [['末端 X / mm', '580.0'], ['距目标 / mm', '0.0']]}]),
                                     ('projects', 'project01', [0, 2]), ('settings', 'minutes', 30)]:
             state[section][key] = {'value': value, 'ts': 100}
         return state
@@ -390,13 +394,90 @@ class ServerRegressionTests(unittest.TestCase):
             with self.subTest(state=state):
                 self.assert_rejected_state(state)
 
+    def test_diagnosis_schema(self):
+        _, _, data = self.request('GET', '/api/bootstrap')
+        self.assertIsInstance(data['diagnosis'], list)
+        self.assertGreaterEqual(len(data['diagnosis']), 6)
+        for item in data['diagnosis']:
+            with self.subTest(item=item.get('id')):
+                self.assertRegex(item['id'], r'^diag[0-9]{2}$')
+                for field in ['title', 'scenario', 'tag', 'why']:
+                    self.assertIsInstance(item[field], str)
+                    self.assertTrue(item[field].strip())
+                self.assertIs(type(item['lesson']), int)
+                self.assertIn(item['lesson'], range(3))
+                self.assertIs(type(item['section']), int)
+                self.assertTrue(0 <= item['section'] <= 8)
+                for prefix in ['cause', 'check']:
+                    options = item[prefix + 'Options']
+                    self.assertTrue(4 <= len(options) <= 6)
+                    self.assertTrue(all(isinstance(x, str) and x.strip() for x in options))
+                    self.assertIs(type(item[prefix]), int)
+                    self.assertTrue(0 <= item[prefix] < len(options))
+
+    def test_diagnosis_record_accepted_and_validated(self):
+        state = self.empty_state()
+        state['diagnosis'] = {'diag01': {'value': {'cause': 0, 'check': 1, 'ok': False}, 'ts': 100}}
+        self.assertEqual(self.post('/api/save', {'state': state})['state']['diagnosis'], state['diagnosis'])
+        for value in [None, [], 'x', {'cause': 0, 'check': 1}, {'cause': 0, 'check': 1, 'ok': 1},
+                      {'cause': True, 'check': 1, 'ok': True}, {'cause': 0, 'check': 1, 'ok': True, 'x': 1},
+                      {'cause': 10, 'check': 1, 'ok': True}]:
+            with self.subTest(value=value):
+                bad = self.empty_state()
+                bad['diagnosis'] = {'diag01': {'value': value, 'ts': 100}}
+                self.assert_rejected_state(bad)
+
+    def test_recall_marks_validated(self):
+        state = self.empty_state()
+        state['recall'] = {'lesson-math-0': {'value': [0, 1, 2], 'ts': 5}}
+        self.assertEqual(self.post('/api/save', {'state': state})['state']['recall'], state['recall'])
+        for marks in [None, 1, 'abc', [0, 0], [3], [-1], [True], [0, '1']]:
+            with self.subTest(marks=marks):
+                bad = self.empty_state()
+                bad['recall'] = {'lesson-math-0': {'value': marks, 'ts': 5}}
+                self.assert_rejected_state(bad)
+
+    def test_lablogs_validated(self):
+        state = self.empty_state()
+        row = {'at': '2026-12-24T10:00:00Z', 'tag': 'ψ=0°', 'vals': [['末端 X / mm', '580.0']]}
+        state['lablogs'] = {'lab-0': {'value': [row], 'ts': 5}}
+        self.assertEqual(self.post('/api/save', {'state': state})['state']['lablogs'], state['lablogs'])
+        for bad_value in [None, 'x', [1], [{'at': '2026', 'tag': 'x'}],
+                          [{'at': 1, 'tag': 'x', 'vals': []}], [{'at': '2026', 'tag': 'x', 'vals': [['a']]}],
+                          [{'at': '2026', 'tag': 'x', 'vals': [['a', 2]]}],
+                          [{'at': '2026', 'tag': 'x', 'vals': [['a' * 201, 'b']]}]]:
+            with self.subTest(bad_value=bad_value):
+                bad = self.empty_state()
+                bad['lablogs'] = {'lab-0': {'value': bad_value, 'ts': 5}}
+                self.assert_rejected_state(bad)
+
+    def test_exit_backup_written_and_pruned(self):
+        directory = self.root / 'backups'
+        directory.mkdir(exist_ok=True)
+        for existing in directory.glob('progress-*.json'):
+            existing.unlink()
+        for i in range(12):
+            (directory / f'progress-20260101-0000{i:02d}.json').write_text('{}', 'utf-8')
+        saved = server.write_backup()
+        self.assertTrue(saved and saved.is_file())
+        payload = json.loads(saved.read_text('utf-8'))
+        self.assertEqual(payload['app'], 'ArmLab')
+        self.assertEqual(payload['state'], server.get_state()[0])
+        files = sorted(directory.glob('progress-*.json'))
+        self.assertLessEqual(len(files), 10)
+        self.assertEqual(files[-1], saved)
+        self.assertEqual(list(directory.glob('*.tmp')), [])
+
     def test_legacy_backup_missing_new_sections_is_upgraded(self):
         legacy = self.full_state()
-        for key in ['lessons', 'suspended']:
+        for key in ['lessons', 'suspended', 'diagnosis', 'recall', 'lablogs']:
             del legacy[key]
         saved = self.post('/api/save', {'state': legacy})
         self.assertEqual(saved['state']['lessons'], {})
         self.assertEqual(saved['state']['suspended'], {})
+        self.assertEqual(saved['state']['diagnosis'], {})
+        self.assertEqual(saved['state']['recall'], {})
+        self.assertEqual(saved['state']['lablogs'], {})
         self.assertEqual(saved['state']['notes'], legacy['notes'])
         self.assertEqual(saved['state']['attempts'], legacy['attempts'])
 

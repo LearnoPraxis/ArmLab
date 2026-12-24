@@ -26,6 +26,12 @@ export function isDue(attempts, qid, now = Date.now()) {
   return !!(a && (!a.correct || new Date(a.due || a.time).getTime() <= now));
 }
 
+// 同一键在极短时间内被连续修改时，保证时间戳严格递增，避免服务端合并丢弃后写。
+export function nextStamp(previous, now = Date.now()) {
+  if (Number.isFinite(previous) && previous >= now) return Math.floor(previous) + 1;
+  return now;
+}
+
 const DAY = 86400000;
 
 export function tagSummary(questions, attempts, now = Date.now(), suspended = () => false) {

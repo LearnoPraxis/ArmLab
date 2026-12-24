@@ -118,7 +118,7 @@ const CSS = `
 .al-lab .al-probe{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
 .al-lab .al-probe span{font-size:10px;color:var(--al-muted)}.al-lab .al-probe b{display:block;font-size:14px;color:var(--al-ink);font-variant-numeric:tabular-nums}
 .al-lab .al-footer{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:16px;color:var(--al-muted);font-size:11px}
-.al-lab .al-footer button{font-size:12px;flex-shrink:0}
+.al-lab .al-footer button{font-size:12px;flex-shrink:0}.al-footer .al-log-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.al-footer [data-log-count]{color:var(--al-muted);font-size:11px;min-width:56px}
 @container (min-width:720px){.al-lab .al-layout{grid-template-columns:minmax(0,1.55fr) minmax(280px,1fr)}.al-lab .al-main,.al-lab .al-aside{display:grid}}
 @container (max-width:430px){.al-lab .al-header{display:block;margin-bottom:16px}.al-lab .al-badge{display:inline-block;margin-top:10px}.al-lab .al-pad{padding:14px}.al-lab .al-card-head{padding:14px 14px 0}.al-lab .al-legend{padding:8px 14px 0;gap:6px 10px}.al-lab .al-caption{padding:0 14px 14px}.al-lab .al-sensors{padding:0 14px 14px;gap:4px}.al-lab .al-sensor{padding:6px}.al-lab .al-metric{padding:11px 12px}.al-lab .al-metric-value{font-size:21px}.al-lab .al-footer{align-items:flex-start}.al-lab .al-minor-tick{display:none}.al-lab .al-plot text{font-size:18px}.al-lab .al-scene text{font-size:18px}.al-lab .al-scene text[font-size="11"]{font-size:14px}}
 @media (prefers-reduced-motion:reduce){.al-lab *{scroll-behavior:auto}}
@@ -679,7 +679,7 @@ function challenge(index, stage, s, model) {
       };
 }
 
-export function mountLab(root, index, done) {
+export function mountLab(root, index, done, options = {}) {
   if (!root || root.nodeType !== 1 || !root.ownerDocument || typeof root.replaceChildren !== 'function')
     throw new TypeError('mountLab: root 必须是 DOM 元素。');
   if (!Number.isInteger(index) || index < 0 || index > 2)
@@ -695,7 +695,7 @@ export function mountLab(root, index, done) {
   host.lang = 'zh-CN';
   host.setAttribute('aria-labelledby', `${id}-title`);
   const body = content(index);
-  host.innerHTML = `<style>${CSS}</style><header class="al-header"><div><div class="al-eyebrow">ARMLAB / 交互实验 0${index + 1}</div><h2 id="${id}-title">${titles[index]}</h2><p class="al-desc">${descriptions[index]}</p></div><span class="al-badge" data-status>待完成 · 2 个挑战</span></header><div class="al-layout"><div class="al-main">${body.main}</div><aside class="al-aside" aria-label="参数和挑战"><section class="al-card al-pad">${body.controls}</section><section class="al-card al-pad al-task" aria-label="可验证挑战"><div class="al-task-header"><h3>动手挑战</h3><ol class="al-steps" aria-label="挑战进度" data-steps></ol></div><div data-task></div><div class="al-actions"><button type="button" class="al-primary" data-action="verify">验证并继续</button><button type="button" data-action="hint" aria-expanded="false" aria-controls="${id}-hint">查看提示</button></div><div class="al-hint" id="${id}-hint" data-hint hidden></div><div class="al-feedback" data-feedback role="status" aria-live="polite" aria-atomic="true">先调整参数，再选择解释，最后点击验证。</div></section></aside></div><footer class="al-footer"><span>离线计算<br>参数不保存，完成记录由训练室保存</span><button type="button" data-action="reset">重置实验</button></footer>`;
+  host.innerHTML = `<style>${CSS}</style><header class="al-header"><div><div class="al-eyebrow">ARMLAB / 交互实验 0${index + 1}</div><h2 id="${id}-title">${titles[index]}</h2><p class="al-desc">${descriptions[index]}</p></div><span class="al-badge" data-status>待完成 · 2 个挑战</span></header><div class="al-layout"><div class="al-main">${body.main}</div><aside class="al-aside" aria-label="参数和挑战"><section class="al-card al-pad">${body.controls}</section><section class="al-card al-pad al-task" aria-label="可验证挑战"><div class="al-task-header"><h3>动手挑战</h3><ol class="al-steps" aria-label="挑战进度" data-steps></ol></div><div data-task></div><div class="al-actions"><button type="button" class="al-primary" data-action="verify">验证并继续</button><button type="button" data-action="hint" aria-expanded="false" aria-controls="${id}-hint">查看提示</button></div><div class="al-hint" id="${id}-hint" data-hint hidden></div><div class="al-feedback" data-feedback role="status" aria-live="polite" aria-atomic="true">先调整参数，再选择解释，最后点击验证。</div></section></aside></div><footer class="al-footer"><span>离线计算<br>参数不保存，完成记录由训练室保存</span><span class="al-log-actions"><button type="button" data-action="log">记录当前读数</button><button type="button" data-action="export">导出 CSV</button><small data-log-count aria-live="polite"></small></span><button type="button" data-action="reset">重置实验</button></footer>`;
   root.replaceChildren(host);
 
   const $ = (selector) => host.querySelector(selector);
@@ -717,6 +717,13 @@ export function mountLab(root, index, done) {
     drag = null,
     callback = done;
   const disposers = [];
+  const log = Array.isArray(options.log) ? options.log.slice() : [];
+  const onLog = typeof options.onLog === 'function' ? options.onLog : null;
+  const LAB_LABELS = [
+    ['末端 X / mm', '末端 Y / mm', '末端 Z / mm', '距目标 / mm', '前臂仰角 / °'],
+    ['肘相对角误差 / °', '腕相对角误差 / °', '末端偏差 · 世界系 / mm', '末端偏差 · 上臂系 / mm'],
+    ['对齐后 RMSE / mm', '实时 RMSE / mm', '原始有效帧 RMSE / mm', '标称延时 / ms', '有效采样率 / %'],
+  ];
   function listen(node, event, listener, options) {
     node.addEventListener(event, listener, options);
     disposers.push(() => node.removeEventListener(event, listener, options));
@@ -832,6 +839,69 @@ export function mountLab(root, index, done) {
     }
     renderTask(rebuild);
   }
+  function snapshot() {
+    if (index === 0) {
+      if (!model) return null;
+      const p = model.points[2];
+      return {
+        tag: `ψ=${fmt(state.yaw, 0)}° α=${fmt(state.shoulder, 0)}° β=${fmt(state.elbow, 0)}°`,
+        vals: [
+          ['末端 X / mm', fmt(p[0])],
+          ['末端 Y / mm', fmt(p[1])],
+          ['末端 Z / mm', fmt(p[2])],
+          ['距目标 / mm', fmt(model.distance)],
+          ['前臂仰角 / °', fmt(state.shoulder + state.elbow, 0)],
+        ],
+      };
+    }
+    if (index === 1) {
+      if (!model) return null;
+      return {
+        tag: `εU=${signed(state.upper)}° εF=${signed(state.forearm)}° εH=${signed(state.hand)}° · ${state.frame === 'world' ? '世界系' : '上臂系'}`,
+        vals: [
+          ['肘相对角误差 / °', signed(model.elbowError)],
+          ['腕相对角误差 / °', signed(model.wristError)],
+          ['末端偏差 · 世界系 / mm', fmt(model.worldError)],
+          ['末端偏差 · 上臂系 / mm', fmt(model.upperError)],
+        ],
+      };
+    }
+    if (!model || !model.samples) return null;
+    return {
+      tag: `噪声 ${fmt(state.noise, 0)} mm · 窗口 ${fmt(state.window, 0)} 点 · 传输 ${fmt(state.delay, 0)} ms · 丢帧 ${fmt(state.loss, 0)}%`,
+      vals: [
+        ['对齐后 RMSE / mm', fmt(model.alignedRMSE, 2)],
+        ['实时 RMSE / mm', fmt(model.realtimeRMSE, 2)],
+        ['原始有效帧 RMSE / mm', fmt(model.rawRMSE, 2)],
+        ['标称延时 / ms', fmt(model.lag, 0)],
+        ['有效采样率 / %', fmt(model.valid, 1)],
+      ],
+    };
+  }
+  function syncLogCount() {
+    const el = $('[data-log-count]');
+    if (el) el.textContent = log.length ? `已记录 ${log.length} 条` : '尚无记录';
+  }
+  function exportCsv() {
+    if (!log.length) {
+      feedback('还没有记录读数：先调整参数，点击“记录当前读数”，再导出。', 'error');
+      return;
+    }
+    const quote = (value) => `"${String(value).replace(/"/g, '""')}"`;
+    const labels = LAB_LABELS[index];
+    const lines = [['实验', '记录时间', '条件', ...labels].map(quote).join(',')];
+    for (const row of log) {
+      const map = new Map((row.vals || []).map(([k, v]) => [k, v]));
+      lines.push([titles[index], row.at, row.tag, ...labels.map((l) => map.get(l) ?? '')].map(quote).join(','));
+    }
+    const blob = new Blob(['\ufeff' + lines.join('\r\n') + '\r\n'], { type: 'text/csv;charset=utf-8' });
+    const a = doc.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `ArmLab-lab${index + 1}-readings.csv`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    feedback(`已导出 ${log.length} 条读数（CSV，含条件与记录时间），可直接贴进项目报告。`, 'success');
+  }
   function changed() {
     render();
     if (!complete) feedback('参数已更新；实时条件如下，请重新验证当前挑战。');
@@ -922,6 +992,18 @@ export function mountLab(root, index, done) {
         state.elevation = 25;
         render();
         break;
+      case 'log': {
+        const snap = snapshot();
+        if (!snap) return;
+        log.push({ at: new Date().toISOString(), tag: snap.tag, vals: snap.vals });
+        onLog?.(log.slice());
+        syncLogCount();
+        feedback(`已记录第 ${log.length} 条读数；需要时点“导出 CSV”写入表格或报告。`, 'success');
+        break;
+      }
+      case 'export':
+        exportCsv();
+        break;
       case 'reset':
         releaseDrag();
         state = initialState(index);
@@ -984,5 +1066,6 @@ export function mountLab(root, index, done) {
   }
   mounted.set(root, dispose);
   render(true);
+  syncLogCount();
   return dispose;
 }

@@ -10,6 +10,7 @@ import {
   lessonKey,
   nextLesson,
   dailyPlan,
+  nextStamp,
 } from './logic.js';
 const $ = (s) => document.querySelector(s),
   E = (s) =>
@@ -24,6 +25,7 @@ const today = () => new Date().toLocaleDateString('en-CA');
 let state,
   questions = [],
   coding = [],
+  diagnosis = [],
   token = '',
   currentQ = null,
   queue = [],
@@ -85,7 +87,8 @@ function save() {
   return saving;
 }
 function set(section, key, value) {
-  state[section][key] = { value, ts: Date.now() };
+  const ts = nextStamp(state[section][key]?.ts, Date.now());
+  state[section][key] = { value, ts };
   save().catch(() => {});
 }
 function val(section, key, def) {
@@ -142,6 +145,7 @@ function renderNav(page) {
     ['train', 'layers', '练习题库'],
     ['labs', 'box', '交互实验'],
     ['code', 'terminal', 'Python 实操'],
+    ['diagnose', 'activity', '数据诊断'],
     ['projects', 'folder-kanban', '综合项目'],
     ['review', 'bookmark-check', '复习与笔记'],
     ['stats', 'chart-no-axes-combined', '能力记录'],
@@ -150,7 +154,7 @@ function renderNav(page) {
   $('#nav').innerHTML = nav
     .map(
       ([id, i, n], idx) =>
-        `${idx === 6 ? '<div class="nav-divider"></div>' : ''}<a class="navitem ${page === id || (page === 'question' && id === 'train') || (page === 'lesson' && id === 'learn') ? 'active' : ''}" href="#${id}" title="${n}">${icon(i)}<span>${n}</span>${id === 'train' ? `<span class="navnum">${questions.length}</span>` : ''}</a>`,
+        `${idx === 7 ? '<div class="nav-divider"></div>' : ''}<a class="navitem ${page === id || (page === 'question' && id === 'train') || (page === 'lesson' && id === 'learn') ? 'active' : ''}" href="#${id}" title="${n}">${icon(i)}<span>${n}</span>${id === 'train' ? `<span class="navnum">${questions.length}</span>` : ''}</a>`,
     )
     .join('');
   $('#breadcrumb').textContent =
@@ -328,6 +332,8 @@ function renderLesson(id, n = 0) {
     .slice(0, 5);
   const next = n < 2 ? m : modules[modules.indexOf(m) + 1];
   const nextIndex = (n + 1) % 3;
+  const recallKey = lessonKey(m.id, n);
+  const recallMarks = Array.isArray(val('recall', recallKey, [])) ? val('recall', recallKey, []) : [];
   $('#main').innerHTML =
     head(
       m.name,
@@ -345,11 +351,21 @@ function renderLesson(id, n = 0) {
         )
         .join('')}</div>
       <div class="question-actions"><button class="primary" id="lesson-exercise">练习本节 · ${practice.length} 题</button>
-      ${next ? `<a class="secondary" href="#lesson/${next.id}/${nextIndex}">下一节 · ${E(next.topics[nextIndex])} ${icon('arrow-right')}</a>` : `<a class="secondary" href="#projects">动手做项目 ${icon('arrow-right')}</a>`}</div></div><div class="panel"><h3>用自己的话解释</h3><p>本节目标：${E(l.goal)}</p><textarea id="lesson-note" rows="4" placeholder="我的理解、疑问或验证方法…">${E(val('notes', `lesson-${m.id}-${n}`, ''))}</textarea><div class="flex space-between"><small class="muted">停止输入后自动保存</small><button class="text-button" id="lesson-ai">向助教提问 ${icon('sparkles')}</button></div></div></article>`;
+      ${next ? `<a class="secondary" href="#lesson/${next.id}/${nextIndex}">下一节 · ${E(next.topics[nextIndex])} ${icon('arrow-right')}</a>` : `<a class="secondary" href="#projects">动手做项目 ${icon('arrow-right')}</a>`}</div></div><div class="panel"><h3>用自己的话解释</h3><p>本节目标：${E(l.goal)}</p><textarea id="lesson-note" rows="4" placeholder="我的理解、疑问或验证方法…">${E(val('notes', `lesson-${m.id}-${n}`, ''))}</textarea><div class="flex space-between"><small class="muted">停止输入后自动保存</small><button class="text-button" id="lesson-ai">向助教提问 ${icon('sparkles')}</button></div></div><div class="panel"><h3>合上解析，我能……</h3><p class="muted">诚实勾选。答不上来的那条，就是下一节该重读的地方。自评只记为“可复述”，不计入独立答对。</p>${(l.can || []).map((t, i) => `<label class="checkstep"><input type="checkbox" data-can="${i}" ${recallMarks.includes(i) ? 'checked' : ''}><span>${E(t)}</span></label>`).join('')}<small class="muted" id="can-state">${recallMarks.length} / ${(l.can || []).length} 条可复述</small></div></article>`;
   document
     .querySelectorAll('[data-lesson]')
     .forEach((b) => (b.onclick = () => (location.hash = `lesson/${m.id}/${b.dataset.lesson}`)));
   bindReading($('.reading'));
+  document.querySelectorAll('[data-can]').forEach((box) => {
+    box.onchange = () => {
+      const chosen = [...document.querySelectorAll('[data-can]:checked')]
+        .map((x) => +x.dataset.can)
+        .sort((a, b) => a - b);
+      set('recall', recallKey, chosen);
+      const st = $('#can-state');
+      if (st) st.textContent = `${chosen.length} / ${(l.can || []).length} 条可复述`;
+    };
+  });
   const readKey = lessonKey(m.id, n);
   const markRead = () => {
     if (!val('lessons', readKey, false)) set('lessons', readKey, true);
@@ -686,10 +702,18 @@ function renderLabs(n = 0) {
   document
     .querySelectorAll('[data-lab]')
     .forEach((b) => (b.onclick = () => (location.hash = 'labs/' + b.dataset.lab)));
-  disposed = mountLab($('#lab-root'), n, () => {
-    set('labs', n, true);
-    toast('实验挑战已完成，记录已保存');
-  });
+  disposed = mountLab(
+    $('#lab-root'),
+    n,
+    () => {
+      set('labs', n, true);
+      toast('实验挑战已完成，记录已保存');
+    },
+    {
+      log: val('lablogs', `lab-${n}`, []),
+      onLog: (rows) => set('lablogs', `lab-${n}`, rows),
+    },
+  );
 }
 let pyWorker = null,
   pyCurrent = null,
@@ -754,6 +778,114 @@ function runPython(source, tests, output, onFinish) {
   worker.postMessage({ id, source, tests });
   return () => run.finish('运行已停止；编辑内容保留。', null, true);
 }
+function diagnoseRecord(item) {
+  const rec = state.diagnosis?.[item.id]?.value;
+  return rec && typeof rec === 'object' ? rec : null;
+}
+function renderDiagnose(id) {
+  const items = diagnosis || [];
+  if (!id) {
+    $('#main').innerHTML =
+      head(
+        '数据诊断',
+        '一段现象加一小张数据表：先判断误差最可能来自哪里、第一步该验证什么，再看解析。',
+      ) +
+      `<div class="help-note">这里训练的是排查顺序。每题两步：选出最可能的原因，再选出第一步验证动作。答完可以原地重做，记录只进本页，不进入题库的间隔复习。</div>` +
+      (items.length
+        ? items
+            .map((d) => {
+              const rec = diagnoseRecord(d);
+              const m = M(d.module);
+              return `<div class="list-row"><div class="module-icon" style="--mc:${m?.color || '#497dec'}">${icon(m?.icon || 'activity')}</div><div class="row-title"><h3>${E(d.title)}</h3><p>${E(m?.name || d.module)} · ${E(d.tag)}</p></div><span class="badge-status ${rec?.ok ? 'pass' : ''}">${rec ? (rec.ok ? '已判断正确' : '已作答') : '未练习'}</span><button class="text-button" data-diag="${E(d.id)}">${rec ? '再看一次' : '开始判断'} ${icon('arrow-right')}</button></div>`;
+            })
+            .join('')
+        : empty('还没有诊断题', '请检查 diagnosis.json 是否在程序目录中。'));
+    document
+      .querySelectorAll('[data-diag]')
+      .forEach((b) => (b.onclick = () => (location.hash = 'diagnose/' + b.dataset.diag)));
+    icons();
+    return;
+  }
+  const item = items.find((x) => x.id === id) || items[0];
+  if (!item) {
+    $('#main').innerHTML = empty('没有这道诊断题', '返回数据诊断列表。');
+    return;
+  }
+  const m = M(item.module);
+  const lessonObj = m?.lessons?.[item.lesson];
+  const sectionObj = lessonObj?.sections?.[item.section];
+  const rec = diagnoseRecord(item);
+  let cause = null,
+    check = null;
+  const table = item.data
+    ? `<div class="table-wrap"><table>${item.data.caption ? `<caption class="muted" style="text-align:left;padding:6px 0;font-size:12px">${E(item.data.caption)}</caption>` : ''}<thead><tr>${item.data.head.map((h) => `<th scope="col">${E(h)}</th>`).join('')}</tr></thead><tbody>${item.data.rows.map((r) => `<tr>${r.map((c) => `<td>${E(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
+    : '';
+  const option = (kind, text, i) =>
+    `<button type="button" class="choice" data-${kind}="${i}"><span>${String.fromCharCode(65 + i)}</span><div>${E(text)}</div></button>`;
+  $('#main').innerHTML =
+    head(
+      '数据诊断',
+      `${m?.name || ''} · ${E(item.tag)}`,
+      `<a href="#diagnose" class="text-button">返回诊断列表 ${icon('arrow-up-right')}</a>`,
+    ) +
+    `<article class="panel" style="max-width:880px"><h2>${E(item.title)}</h2><p class="lead" style="white-space:pre-wrap">${E(item.scenario)}</p>${table}
+    <h3>第 1 步 · 最可能的原因</h3><div class="choices">${item.causeOptions.map((t, i) => option('cause', t, i)).join('')}</div>
+    <h3>第 2 步 · 第一步验证动作</h3><div class="choices">${item.checkOptions.map((t, i) => option('check', t, i)).join('')}</div>
+    ${rec ? `<p class="muted">上次记录：原因 ${String.fromCharCode(65 + rec.cause)}、验证 ${String.fromCharCode(65 + rec.check)}，${rec.ok ? '判断正确' : '判断有误'}。可以原地重做。</p>` : ''}
+    <div class="question-actions"><button id="diag-submit" class="primary">验证我的判断 ${icon('arrow-right')}</button></div><div id="diag-feedback" role="status"></div></article>`;
+  const marks = (kind, sel) =>
+    document.querySelectorAll(`[data-${kind}]`).forEach((b) => {
+      b.disabled = true;
+      const i = +b.dataset[kind];
+      b.classList.toggle('correct', i === item[kind] && sel !== null);
+      b.classList.toggle('wrong', i === sel && sel !== item[kind]);
+    });
+  document.querySelectorAll('[data-cause]').forEach(
+    (b) =>
+      (b.onclick = () => {
+        cause = +b.dataset.cause;
+        document.querySelectorAll('[data-cause]').forEach((x) => x.classList.toggle('selected', x === b));
+      }),
+  );
+  document.querySelectorAll('[data-check]').forEach(
+    (b) =>
+      (b.onclick = () => {
+        check = +b.dataset.check;
+        document.querySelectorAll('[data-check]').forEach((x) => x.classList.toggle('selected', x === b));
+      }),
+  );
+  $('#diag-submit').onclick = () => {
+    if (cause === null || check === null) return toast('请先选出最可能的原因和第一步验证动作');
+    const causeOk = cause === item.cause;
+    const checkOk = check === item.check;
+    const ok = causeOk && checkOk;
+    set('diagnosis', item.id, { cause, check, ok });
+    $('#diag-submit').disabled = true;
+    marks('cause', cause);
+    marks('check', check);
+    const verdict = ok
+      ? '判断正确'
+      : causeOk
+        ? '原因判断正确，但第一步验证动作还需要再想'
+        : checkOk
+          ? '验证动作选对了，但原因判断还需要再想'
+          : '两个判断都需要重新推敲';
+    $('#diag-feedback').innerHTML = `<div class="feedback ${ok ? '' : 'error'}">
+      <strong>${verdict}</strong>
+      <p><b>最可能的原因：</b>${String.fromCharCode(65 + item.cause)} · ${E(item.causeOptions[item.cause])}</p>
+      <p><b>第一步验证：</b>${String.fromCharCode(65 + item.check)} · ${E(item.checkOptions[item.check])}</p>
+      <h3>判断依据</h3><p>${E(item.why)}</p>
+      ${
+        lessonObj
+          ? `<p class="muted">可重读：${E(m.name)} · 第 ${item.lesson + 1} 节《${E(lessonObj.title)}》${sectionObj ? `，第 ${item.section + 1} 小节《${E(sectionObj.heading)}》` : ''}。<a href="#lesson/${item.module}/${item.lesson}" class="text-button">打开课程 ${icon('arrow-up-right')}</a></p>`
+          : ''
+      }
+    </div>`;
+    $('#diag-feedback').scrollIntoView({ block: 'nearest' });
+    icons();
+  };
+}
+
 function renderCode(id) {
   const c = coding.find((x) => x.id === id) || coding[0];
   activeSource = c.id;
@@ -765,7 +897,7 @@ function renderCode(id) {
       '浏览器内运行 Python + NumPy，无需安装开发环境。',
       `<span class="pill green">${icon('shield-check')} WebAssembly · 离线沙箱</span>`,
     ) +
-    `<div class="toolbar"><select id="code-select" aria-label="选择编程挑战">${coding.map((x, i) => `<option value="${x.id}" ${c.id === x.id ? 'selected' : ''}>${String(i + 1).padStart(2, '0')} · ${E(x.title)}${mastered(x) ? ' · 已通过' : ''}</option>`).join('')}</select><span class="muted">${coding.length} 个挑战 · 标准库 / NumPy 可用</span></div><div class="code-layout"><div class="panel"><div class="eyebrow">PRACTICE / ${c.id}</div><h2>${E(c.title)}</h2><p style="white-space:pre-wrap;font-size:13px;line-height:1.95">${E(c.q)}</p>${studyHelp(c)}<details id="solution-details"><summary>参考实现与解析（先自己尝试）</summary><h3>解题思路</h3><p>${E(c.step)}</p><pre class="codeblock">${E(c.solution)}</pre><h3>为什么这样写</h3><p>${E(c.why)}</p><h3>手算验证</h3><p>${E(c.check)}</p></details><p class="muted">先按“运行代码”调试，再“提交测试”。测试结果只是样例验证，不等于一般性证明。</p></div><section><div class="panel code-panel"><div class="code-header"><span>main.py</span><span>Python 3.12 · NumPy 2.0 · UTF-8</span></div><textarea id="editor" class="editor" spellcheck="false" aria-label="Python 代码编辑器">${E(val('code', c.id, c.starter))}</textarea><div class="code-footer"><button class="text-button" id="reset-code">恢复初始代码</button><div class="flex"><button class="secondary" id="run-code">运行代码</button><button class="primary" id="test-code">提交测试 ${icon('play')}</button></div></div></div><div class="panel"><div class="section-head"><h3 style="margin:0">运行结果</h3><button class="text-button" id="stop-code" disabled>停止运行</button></div><div class="output" id="output" role="status">解释器在第一次运行时从本地加载。\n输入 print(...) 可以查看中间变量。</div><div id="test-results"></div></div></section></div>`;
+    `<div class="toolbar"><select id="code-select" aria-label="选择编程挑战">${coding.map((x, i) => `<option value="${x.id}" ${c.id === x.id ? 'selected' : ''}>${String(i + 1).padStart(2, '0')}${x.kind === 'debug' ? ' [改错]' : ''} · ${E(x.title)}${mastered(x) ? ' · 已通过' : ''}</option>`).join('')}</select><span class="muted">${coding.length} 个挑战 · 标准库 / NumPy 可用</span></div><div class="code-layout"><div class="panel"><div class="eyebrow">PRACTICE / ${c.id}</div><h2>${E(c.title)}${c.kind === 'debug' ? ' <span class="pill">AI 改错</span>' : ''}</h2><p style="white-space:pre-wrap;font-size:13px;line-height:1.95">${E(c.q)}</p>${c.kind === 'debug' ? `<div class="help-note">编辑区里是 AI 生成的实现，含 1 处错误。把它改到 5 组测试全部通过；提交前不要展开解析。</div>` : ''}${studyHelp(c)}<details id="solution-details"><summary>${c.kind === 'debug' ? '参考实现与解析（先改完再看）' : '参考实现与解析（先自己尝试）'}</summary><h3>解题思路</h3><p>${E(c.step)}</p><pre class="codeblock">${E(c.solution)}</pre><h3>为什么这样写</h3><p>${E(c.why)}</p><h3>手算验证</h3><p>${E(c.check)}</p></details><p class="muted">先按“运行代码”调试，再“提交测试”。测试结果只是样例验证，不等于一般性证明。</p></div><section><div class="panel code-panel"><div class="code-header"><span>main.py</span><span>Python 3.12 · NumPy 2.0 · UTF-8</span></div><textarea id="editor" class="editor" spellcheck="false" aria-label="Python 代码编辑器">${E(val('code', c.id, c.starter))}</textarea><div class="code-footer"><button class="text-button" id="reset-code">恢复初始代码</button><div class="flex"><button class="secondary" id="run-code">运行代码</button><button class="primary" id="test-code">提交测试 ${icon('play')}</button></div></div></div><div class="panel"><div class="section-head"><h3 style="margin:0">运行结果</h3><button class="text-button" id="stop-code" disabled>停止运行</button></div><div class="output" id="output" role="status">解释器在第一次运行时从本地加载。\n输入 print(...) 可以查看中间变量。</div><div id="test-results"></div></div></section></div>`;
   $('#code-select').onchange = (e) => (location.hash = 'code/' + e.target.value);
   bindStudyHelp(c, () => {
     hinted = true;
@@ -930,6 +1062,13 @@ function renderReview(mode = 'due') {
 function renderStats() {
   const p = modules.map(moduleProgress),
     ratios = p.map((x) => (x.n ? x.done / x.n : 0)),
+    recallDone = modules.reduce((sum, m) => {
+      const full = m.lessons.filter((_, i) => {
+        const marks = val('recall', lessonKey(m.id, i), []);
+        return Array.isArray(marks) && marks.length === 3;
+      });
+      return sum + full.length;
+    }, 0),
     tags = tagSummary(questions, state.attempts, Date.now(), suspended),
     weak = weakestTags(tags, 5),
     practicedTags = tags
@@ -953,7 +1092,7 @@ function renderStats() {
       })
       .join(
         '',
-      )}<polygon points="${poly(ratios)}" fill="#275ee81b" stroke="#497dec" stroke-width="2"/></svg><p class="muted">这里只统计题库中的独立答对比例，不等于科研能力认证。</p></div><div class="panel"><h3>按模块复盘</h3>${modules.map((m, i) => `<div class="barrow"><span>${m.name}</span><div class="progress"><b style="width:${ratios[i] * 100}%;background:${m.color}"></b></div><b>${p[i].done}/${p[i].n}</b></div>`).join('')}<div class="help-note">累计 ${state.attempts.length} 次尝试，${state.attempts.filter((a) => a.correct).length} 次答对（含提示后答对）。</div></div></div><div class="panel"><h3>最近 30 次练习</h3><div class="history"><table><thead><tr><th>时间</th><th>练习</th><th>结果</th><th>帮助</th></tr></thead><tbody>${
+      )}<polygon points="${poly(ratios)}" fill="#275ee81b" stroke="#497dec" stroke-width="2"/></svg><p class="muted">这里只统计题库中的独立答对比例，不等于科研能力认证。另有 ${recallDone} / 24 节完成了“可复述”自评（勾满 3 条），单独记录。</p></div><div class="panel"><h3>按模块复盘</h3>${modules.map((m, i) => `<div class="barrow"><span>${m.name}</span><div class="progress"><b style="width:${ratios[i] * 100}%;background:${m.color}"></b></div><b>${p[i].done}/${p[i].n}</b></div>`).join('')}<div class="help-note">累计 ${state.attempts.length} 次尝试，${state.attempts.filter((a) => a.correct).length} 次答对（含提示后答对）。</div></div></div><div class="panel"><h3>最近 30 次练习</h3><div class="history"><table><thead><tr><th>时间</th><th>练习</th><th>结果</th><th>帮助</th></tr></thead><tbody>${
       state.attempts
         .slice(-30)
         .reverse()
@@ -1118,6 +1257,7 @@ function route() {
   else if (page === 'question') renderQuestion(id);
   else if (page === 'labs') renderLabs(id);
   else if (page === 'code') renderCode(id);
+  else if (page === 'diagnose') renderDiagnose(id);
   else if (page === 'projects') renderProjects(id);
   else if (page === 'review') renderReview(id);
   else if (page === 'stats') renderStats();
@@ -1142,6 +1282,7 @@ try {
   state = d.state;
   questions = d.questions;
   coding = d.coding;
+  diagnosis = d.diagnosis || [];
   const extra = await api('custom', {});
   questions.push(...extra.questions);
   $('#save-status').textContent = '已保存到本机';

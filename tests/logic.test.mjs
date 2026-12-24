@@ -10,6 +10,7 @@ import {
   lessonKey,
   nextLesson,
   dailyPlan,
+  nextStamp,
 } from '../logic.js';
 
 const NOW = new Date('2026-12-24T10:00:00Z').getTime();
@@ -138,4 +139,12 @@ test('dailyPlan 按到期复习→下一节→实验→编程→项目排序并�
   const empty = dailyPlan({ modules, questions, coding: [], projects, state: everything, labNames: ['实验一', '实验二'], minutes: 60, now: NOW });
   assert.deepEqual(empty.tasks, []);
   assert.equal(empty.totalMinutes, 0);
+});
+
+test('nextStamp 保证同一键的写入时间戳严格递增', () => {
+  assert.equal(nextStamp(undefined, 1000), 1000);
+  assert.equal(nextStamp(900, 1000), 1000);
+  assert.equal(nextStamp(1000, 1000), 1001);
+  assert.equal(nextStamp(1000, 999), 1001);
+  assert.equal(nextStamp(1001, 1000), 1002);
 });
